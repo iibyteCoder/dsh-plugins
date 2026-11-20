@@ -125,6 +125,21 @@ function coldQuery(calls: ObservationCall[], onDispose: () => void = () => {}) {
   }
 }
 
+/** A ctx whose session log is exactly `customEvents`. */
+function ctxWithEvents(customEvents: readonly unknown[]): HostContext {
+  return createCtx({
+    sessions: {
+      get: (id: string) =>
+        id === 's1' ? { header, snapshotEvents: () => customEvents } : undefined,
+    },
+  })
+}
+
+/** An assistant message event shaped like the host log. */
+function assistantEvent(content: unknown): Record<string, unknown> {
+  return { type: 'assistant/message', data: { message: { role: 'assistant', content } } }
+}
+
 describe('session_get', () => {
   const tempHome = createTempHome('session-hub-get-')
 
@@ -411,5 +426,99 @@ describe('session_get', () => {
 
   test('session_get requires a session id', async () => {
     assert.equal(await runGet({}), 'session-hub: session_id is required')
+  })
+
+  test('a pure tool-call assistant message renders the tool name', async () => {
+    const ctx = ctxWithEvents([
+      assistantEvent([{ type: 'tool-call', id: 'c1', name: 'pwsh', arguments: '{"command":"ls"}' }]),
+    ])
+
+    const text = await runGet({ session_id: 's1' }, ctx)
+
+    assert.match(text, /^1\. \[assistant\] \(工具调用: pwsh\)$/m)
+    assert.doesNotMatch(text, /无文本内容/)
+  })
+
+  test('several tool calls render in order, comma separated', async () => {
+    const ctx = ctxWithEvents([
+      assistantEvent([
+        { type: 'tool-call', id: 'c1', name: 'pwsh', arguments: '{}' },
+        { type: 'tool-call', id: 'c2', name: 'grep', arguments: '{}' },
+        { type: 'text', text: '' },
+      ]),
+    ])
+
+    const text = await runGet({ session_id: 's1' }, ctx)
+
+    assert.match(text, /^1\. \[assistant\] \(工具调用: pwsh, grep\)$/m)
+  })
+
+  test('a reasoning-only assistant message says so', async () => {
+    const ctx = ctxWithEvents([assistantEvent([{ type: 'reasoning', text: 'thinking it over' }])])
+
+    const text = await runGet({ session_id: 's1' }, ctx)
+
+    assert.match(text, /^1\. \[assistant\] \(仅推理内容\)$/m)
+    assert.doesNotMatch(text, /无文本内容/)
+    assert.doesNotMatch(text, /thinking it over/)
+  })
+
+  test('tool calls win over reasoning when both are present and there is no text', async () => {
+    const ctx = ctxWithEvents([
+      assistantEvent([
+        { type: 'reasoning', text: 'which tool next' },
+        { type: 'tool-call', id: 'c1', name: 'pwsh', arguments: '{}' },
+      ]),
+    ])
+
+    const text = await runGet({ session_id: 's1' }, ctx)
+
+    assert.match(text, /^1\. \[assistant\] \(工具调用: pwsh\)$/m)
+    assert.doesNotMatch(text, /仅推理内容/)
+  })
+
+  test('an empty content array keeps the no-text fallback', async () => {
+    const ctx = ctxWithEvents([assistantEvent([])])
+
+    const text = await runGet({ session_id: 's1' }, ctx)
+
+    assert.match(text, /^1\. \[assistant\] \(无文本内容\)$/m)
+  })
+
+  test('a tool call with a non-string or empty name is skipped', async () => {
+    const ctx = ctxWithEvents([
+      assistantEvent([
+        { type: 'tool-call', id: 'c1', name: 42 },
+        { type: 'tool-call', id: 'c2', name: '' },
+        { type: 'tool-call', id: 'c3' },
+        { type: 'tool-call', id: 'c4', name: 'grep', arguments: '{}' },
+      ]),
+    ])
+
+    const text = await runGet({ session_id: 's1' }, ctx)
+
+    assert.match(text, /^1\. \[assistant\] \(工具调用: grep\)$/m)
+  })
+
+  test('text messages keep their text even when they also carry tool calls', async () => {
+    const ctx = ctxWithEvents([
+      assistantEvent([
+        { type: 'tool-call', id: 'c1', name: 'pwsh', arguments: '{}' },
+        { type: 'text', text: 'running the command now' },
+      ]),
+    ])
+
+    const text = await runGet({ session_id: 's1' }, ctx)
+
+    assert.match(text, /^1\. \[assistant\] running the command now$/m)
+    assert.doesNotMatch(text, /工具调用/)
+  })
+
+  test('text is still truncated to 500 characters', async () => {
+    const ctx = ctxWithEvents([assistantEvent([{ type: 'text', text: 'x'.repeat(600) }])])
+
+    const text = await runGet({ session_id: 's1' }, ctx)
+
+    assert.match(text, /^1\. \[assistant\] x{500}…$/m)
   })
 })

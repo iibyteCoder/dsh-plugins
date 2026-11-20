@@ -14,7 +14,7 @@ import { readOwnerIndex } from '../host/owner-index.js'
 import {
   archivedSessionIds,
   cwdKey,
-  eventMessageText,
+  eventMessageSummary,
   listSessionItems,
   loadWorkspaces,
   matchesWorkspace,
@@ -304,11 +304,16 @@ async function executeSessionGet(
 function recentMessagesOf(events: readonly unknown[], count: number): SessionMessageView[] {
   if (count <= 0) return []
   const messages = events.filter(isMessageEvent).slice(-count)
-  return messages.map((event) => ({
-    type: event.type,
-    kind: sourceKindOf(event),
-    text: eventMessageText(event),
-  }))
+  return messages.map((event) => {
+    const summary = eventMessageSummary(event)
+    return {
+      type: event.type,
+      kind: sourceKindOf(event),
+      text: summary.text,
+      toolCalls: summary.toolCalls,
+      hasReasoning: summary.hasReasoning,
+    }
+  })
 }
 
 function isMessageEvent(event: unknown): event is SessionEventView & { type: SessionEventKind } {

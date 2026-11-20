@@ -155,7 +155,7 @@ DeepSeek Harness（DSH）的跨会话工具插件：查看、创建、管理会�
 - 关闭调用方自身默认被拒绝：`session-hub: SELF_CLOSE_FORBIDDEN: a session cannot close itself`；`close.allowSelf: true` 后允许，`confirm: true` 本身不能绕过该默认。
 - `session_update` 未提供任何更新字段时返回 `session-hub: nothing to update`；`workspace` 与 `cwd` 同时提供时 `session_create` 返回 `session-hub: workspace and cwd are mutually exclusive`。
 - `session_create` 省略 `workspace` / `cwd` 时使用调用方 cwd；`provider` / `reasoning_effort` 都要求同时提供 `model`，省略 `provider` 时会在模型目录中解析唯一提供该模型的 provider。
-- `session_get` 只统计 user / assistant 消息，每条截断 500 字符。
+- `session_get` 只统计 user / assistant 消息，每条截断 500 字符。无文本的消息按内容渲染：有 `tool-call` 块时显示 `(工具调用: <工具名>[, ...])`（按出现顺序），只有 `reasoning` 块时显示 `(仅推理内容)`，两者都没有才显示 `(无文本内容)`。
 - `session_get` 通过 `sessions`（live 会话）或 `sessionQuery.observeSession`（cold 会话）读取会话头与事件；读取失败返回 `session-hub: GET_FAILED: <原始错误>`，不再把任何失败都伪装成 `not found`。
 - `session_list` 的 `owner: self` 表示“调用方自己创建的会话”；`any` 是默认值，不做所有者过滤。
 - `session_search` 每个会话只渲染一条最佳命中片段（截断 200 字符），摘要格式为 `共 N 条命中，涉及 M 个会话（显示 K 个）`：N 是宿主原始命中条数，M 是去重后的会话数，K 是实际渲染行数。

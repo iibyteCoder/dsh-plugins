@@ -95,11 +95,25 @@ export function renderSessionDetail(detail: SessionDetail): string {
   return lines.join('\n')
 }
 
+/**
+ * One recent message line, tagged with its role.
+ *
+ * A message without text still carries information: a pure tool call shows the
+ * tool names it invoked, and a reasoning-only message says so instead of
+ * pretending to be empty.
+ */
 function renderRecentMessage(message: SessionMessageView): string {
   const role = message.type === SessionEventKind.UserMessage ? 'user' : 'assistant'
   const label = role === 'user' && message.kind !== '' ? `${role}:${message.kind}` : role
   const text = truncateText(message.text, MAX_RECENT_MESSAGE_CHARS)
-  return `[${label}] ${text === '' ? '(无文本内容)' : text}`
+  return `[${label}] ${text === '' ? renderEmptyMessageBody(message) : text}`
+}
+
+/** Placeholder body of a message that rendered no text. */
+function renderEmptyMessageBody(message: SessionMessageView): string {
+  if (message.toolCalls.length > 0) return `(工具调用: ${message.toolCalls.join(', ')})`
+  if (message.hasReasoning) return '(仅推理内容)'
+  return '(无文本内容)'
 }
 
 /** Render the `session_wait` result. */

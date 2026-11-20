@@ -173,6 +173,10 @@ export interface SessionMessageView {
   readonly type: SessionEventKind
   readonly kind: string
   readonly text: string
+  /** Names of the message's `tool-call` blocks, in order; empty when it has none. */
+  readonly toolCalls: readonly string[]
+  /** Whether the message carries a `reasoning` block. */
+  readonly hasReasoning: boolean
 }
 
 /** Everything `session_get` renders. */
