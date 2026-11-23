@@ -111,7 +111,7 @@ function createSessionListTool(ctx: HostContext, settings: ResolvedSettings): To
         },
         owner: {
           type: 'string',
-          description: 'Owner filter: "self", "any" (default), or another session id.',
+          description: 'Owner filter: "self" (sessions you created, including subagent children), "any" (default), or another session id.',
           default: OwnerFilter.Any,
         },
         status: {
@@ -227,6 +227,9 @@ async function executeSessionList(
     const title = sessionTitle(item)
     const status = sessionStatus(item, archived)
     const ownerId = owners[id]?.ownerSessionId
+    // Filtering also has to see subagent children, which are never written to
+    // the owner index; the column below still renders the recorded owner only.
+    const creatorId = creatorOf(ownerId, item)
     const workspace = workspaceForSession(item, workspaces)
 
     if (!isSessionVisible({ sessionId: id, ownerId: ownerId ?? '', cwd, workspace }, rules)) {
@@ -235,7 +238,7 @@ async function executeSessionList(
     if (!passesWorkspaceFilter(item, workspaceFilter, workspaces)) continue
     if (cwdFilter !== null && cwdKey(cwd) !== cwdFilter) continue
     if (titleFilter !== '' && !title.toLowerCase().includes(titleFilter)) continue
-    if (!passesOwnerFilter(ownerId, ownerFilter, callerId)) continue
+    if (!passesOwnerFilter(creatorId, ownerFilter, callerId)) continue
     const wantedStatus = statusForFilter(statusFilter)
     if (wantedStatus !== undefined && status !== wantedStatus) continue
 
@@ -389,10 +392,29 @@ function buildOwnerFilter(raw: unknown): string {
   return value
 }
 
-function passesOwnerFilter(ownerId: unknown, filter: string, callerId: string | undefined): boolean {
+/**
+ * The session that created this one: recorded owner, else its parent session.
+ *
+ * `session_create` records ownership in the plugin's own index, while a
+ * subagent child is created by the host and only carries `parentSession` in its
+ * header/listing row. Both count as "created by", so `owner: self` sees the
+ * subagents the caller spawned without inventing an owner-index entry for them.
+ */
+function creatorOf(ownerId: unknown, item: SessionSummary): string {
+  if (typeof ownerId === 'string' && ownerId !== '') return ownerId
+  // The listing projection names it `parentSessionId`; a session header uses
+  // `parentSession`. Either spelling is the same fact.
+  const parent = item.parentSessionId ?? item.parentSession
+  return typeof parent === 'string' ? parent : ''
+}
+
+function passesOwnerFilter(creatorId: string, filter: string, callerId: string): boolean {
   if (filter === OwnerFilter.Any) return true
-  if (filter === OwnerFilter.Self) return typeof callerId === 'string' && ownerId === callerId
-  return ownerId === filter
+  // `''` means "no creator known" and must never satisfy a filter: an
+  // unidentified caller would otherwise match every unowned session.
+  if (creatorId === '') return false
+  if (filter === OwnerFilter.Self) return callerId !== '' && creatorId === callerId
+  return creatorId === filter
 }
 
 function normalizeStatusFilter(raw: unknown, fallback: StatusPolicy): StatusFilter {

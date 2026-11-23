@@ -24,6 +24,8 @@ const alphaSubDir = path.join(alphaDir, 'sub')
 
 interface SessionItem {
   readonly sessionId: string
+  readonly parentSessionId?: string
+  readonly parentSession?: string
   readonly cwd?: string
   readonly running?: boolean
   readonly blank?: boolean
@@ -247,6 +249,109 @@ describe('session_list', () => {
     assert.doesNotMatch(text, /s1/)
     assert.doesNotMatch(text, /s3/)
     assert.match(text, /共 1 个会话（显示 1 个）$/)
+  })
+
+  // --- owner filter and subagent children -----------------------------------
+
+  // A: recorded owner. B: a subagent child that only names its creator in the
+  // listing row. C: unrelated to the caller. D: a child whose creator is
+  // another session, spelled `parentSession`. E: a recorded child of that same
+  // other session.
+  const ownerItems: readonly SessionItem[] = [
+    { sessionId: 'owner-a', cwd: alphaDir, projections: { values: { title: 'Recorded child' } } },
+    {
+      sessionId: 'owner-b',
+      parentSessionId: callerId,
+      cwd: alphaDir,
+      projections: { values: { title: 'Subagent child' } },
+    },
+    { sessionId: 'owner-c', cwd: betaDir, projections: { values: { title: 'Unrelated' } } },
+    {
+      sessionId: 'owner-d',
+      parentSession: 'other-caller',
+      cwd: betaDir,
+      projections: { values: { title: 'Other child' } },
+    },
+    { sessionId: 'owner-e', cwd: betaDir, projections: { values: { title: 'Other recorded' } } },
+  ]
+
+  function ownerCtx(): HostContext {
+    return serviceContext({
+      sessionController: { list: async () => ({ items: ownerItems }) },
+      workspaceRegistry: {
+        list: () => [workspace],
+        archivedSessionIds: [] as string[],
+      },
+      sessions: { get: () => undefined },
+      agents: { get: () => undefined },
+    })
+  }
+
+  function seedOwnerIndex(): void {
+    writeOwners({
+      'owner-a': { ownerSessionId: callerId },
+      'owner-e': { ownerSessionId: 'other-caller' },
+    })
+  }
+
+  test('owner: self matches the recorded child and the subagent child', async () => {
+    seedOwnerIndex()
+
+    const text = await runList({ owner: 'self' }, ownerCtx())
+
+    assert.match(text, /owner-a\s+Recorded child\s+.*\s+self/)
+    assert.match(text, /owner-b\s+Subagent child\s+.*\s+-/)
+    assert.doesNotMatch(text, /owner-c/)
+    assert.doesNotMatch(text, /owner-d/)
+    assert.doesNotMatch(text, /owner-e/)
+    assert.match(text, /共 2 个会话（显示 2 个）$/)
+  })
+
+  test('the OWNER column still shows only the recorded owner for a subagent child', async () => {
+    seedOwnerIndex()
+
+    const text = await runList({ owner: 'self' }, ownerCtx())
+    const childRow = text.split('\n').find((line) => line.startsWith('owner-b'))
+
+    // Filtering uses the parent fallback, display does not: `session_get`'s
+    // `owner` stays the recorded fact, so a subagent child renders `-`.
+    assert.ok(childRow !== undefined, 'the subagent child must be listed')
+    assert.doesNotMatch(childRow, /self/)
+    assert.match(childRow, /idle\s+-\s+-\s+-$/)
+  })
+
+  test('owner: <session id> matches recorded and parent-derived children', async () => {
+    seedOwnerIndex()
+
+    const text = await runList({ owner: 'other-caller' }, ownerCtx())
+
+    assert.match(text, /owner-d\s+Other child/)
+    assert.match(text, /owner-e\s+Other recorded\s+.*\s+other-caller/)
+    assert.doesNotMatch(text, /owner-a/)
+    assert.doesNotMatch(text, /owner-b/)
+    assert.doesNotMatch(text, /owner-c/)
+    assert.match(text, /共 2 个会话（显示 2 个）$/)
+  })
+
+  test('owner: any returns every session, children included', async () => {
+    seedOwnerIndex()
+
+    const text = await runList({ owner: 'any' }, ownerCtx())
+
+    assert.match(text, /owner-a\s+Recorded child/)
+    assert.match(text, /owner-b\s+Subagent child/)
+    assert.match(text, /owner-c\s+Unrelated/)
+    assert.match(text, /owner-d\s+Other child/)
+    assert.match(text, /owner-e\s+Other recorded/)
+    assert.match(text, /共 5 个会话（显示 5 个）$/)
+  })
+
+  test('owner: self requires an identified caller even for a parent-derived child', async () => {
+    seedOwnerIndex()
+
+    const text = await runList({ owner: 'self' }, ownerCtx(), createSettings(), { agent: {} })
+
+    assert.equal(text, '未找到匹配的会话。')
   })
 
   test('session_list reads the model from modelSelection.lastUsed', async () => {

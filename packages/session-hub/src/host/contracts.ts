@@ -52,10 +52,18 @@ export interface SessionIdentity {
   readonly id?: unknown
 }
 
-/** One row of the host session listing. */
+/**
+ * One row of the host session listing.
+ *
+ * `parentSessionId` is the field name the host's listing projection uses for
+ * the session that created this one; some rows carry it as `parentSession`
+ * instead, so every reader has to fall back from the first to the second.
+ */
 export interface SessionSummary extends SessionIdentity {
   readonly sessionId?: unknown
   readonly id?: unknown
+  readonly parentSessionId?: unknown
+  readonly parentSession?: unknown
   readonly cwd?: unknown
   readonly title?: unknown
   readonly running?: unknown

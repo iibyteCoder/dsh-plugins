@@ -360,6 +360,25 @@ describe('session_search', () => {
     assert.match(String(parameters.properties.limit?.description), /default 20, max 50/)
   })
 
+  test('session_search says it needs the session-query index', () => {
+    const tool = searchTool(createHarness().ctx)
+
+    assert.match(tool.description, /session-query index/)
+    // The index is disabled in the default DSH deployment, so the description
+    // must not claim to search every session.
+    assert.doesNotMatch(tool.description, /every indexed/)
+  })
+
+  test('session_search keeps appending the scoped sentence', () => {
+    const ctx = createHarness().ctx
+    const settings = createSettings({ [ToolName.SessionSearch]: { scope: 'workspace' } })
+
+    const tool = searchTool(ctx, settings)
+
+    assert.match(tool.description, /session-query index/)
+    assert.match(tool.description, /Only sessions whose cwd matches the calling session are searched\.$/)
+  })
+
   test('the registry registers ten tools by default', () => {
     const expected = [
       'session_list',

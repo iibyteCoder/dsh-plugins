@@ -196,6 +196,27 @@ describe('tool schemas', () => {
     assert.match(String(offset.description), /skip/i)
   })
 
+  test('the session_list owner filter documents the parent-aware meaning of self', () => {
+    const owner = parametersOf(toolByName('session_list')).properties.owner
+
+    assert.ok(owner !== undefined, 'session_list must declare owner')
+    assert.equal(owner.type, 'string')
+    assert.equal(owner.default, 'any')
+    assert.equal(
+      owner.description,
+      'Owner filter: "self" (sessions you created, including subagent children), "any" (default), or another session id.',
+    )
+  })
+
+  test('session_search documents its dependency on the session-query index', () => {
+    const description = toolByName('session_search').description
+
+    assert.match(description, /session-query index/)
+    assert.match(description, /reports the reason instead of results/)
+    // The index is off in the default deployment: no "every indexed session".
+    assert.doesNotMatch(description, /every indexed/)
+  })
+
   test('session_send only declares a target and a message by default', () => {
     const parameters = parametersOf(toolByName('session_send'))
 

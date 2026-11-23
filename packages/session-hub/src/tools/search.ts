@@ -19,9 +19,8 @@ import type { HostContext, ToolExecContext } from '../shared/types.js'
 import { cwdKey } from '../host/session-access.js'
 
 const SESSION_SEARCH_DESCRIPTION = [
-  'Search the text of every indexed DeepSeek Harness session and return the best match per session.',
-  'Each row shows the session id, its title and the matching snippet.',
-  'Use it to find a session by remembered content, then call session_get for its details.',
+  'Search session text and return the best match per session, with its id, title and matching snippet.',
+  "Requires the deployment's session-query index; when that index is disabled this tool reports the reason instead of results.",
 ].join(' ')
 
 const SCOPED_DESCRIPTIONS: Readonly<Record<ResolvedToolPolicy['scope'], string>> = {
