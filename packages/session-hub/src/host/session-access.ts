@@ -137,21 +137,102 @@ export async function findWorkspace(
   return match
 }
 
-/** The workspace a session belongs to, falling back to path containment. */
+/**
+ * The workspace a session belongs to.
+ *
+ * Three rules in descending priority, because the registry lists a parent
+ * workspace before its nested ones and a parent's path also contains the
+ * child's sessions:
+ *
+ * 1. the workspace the host explicitly attributed (`item.workspaceId`);
+ * 2. the workspace whose `sessionIds` registers the session (deepest on ties);
+ * 3. the deepest workspace whose `path` contains the session cwd.
+ *
+ * Only when none matches is the session ungrouped.
+ */
 export function workspaceForSession(
   item: SessionSummary,
   workspaces: readonly WorkspaceSummary[],
 ): WorkspaceSummary | undefined {
-  const id = sessionIdOf(item)
-  const cwd = cwdKey(sessionCwd(item))
   const workspaceId = item.workspaceId
+  if (typeof workspaceId === 'string' && workspaceId.trim() !== '') {
+    const attributed = workspaces.find((workspace) => workspace.id === workspaceId)
+    if (attributed !== undefined) return attributed
+  }
 
-  return workspaces.find((workspace) => {
-    if (workspaceId !== undefined && workspace.id === workspaceId) return true
-    if (Array.isArray(workspace.sessionIds) && workspace.sessionIds.includes(id)) return true
-    const root = cwdKey(workspace.path)
-    return cwd !== '' && root !== '' && isWithinPath(cwd, root)
-  })
+  const id = sessionIdOf(item)
+  if (id !== '') {
+    const registered = deepest(
+      workspaces.filter(
+        (workspace) => Array.isArray(workspace.sessionIds) && workspace.sessionIds.includes(id),
+      ),
+    )
+    if (registered !== undefined) return registered
+  }
+
+  return deepestContaining(cwdKey(sessionCwd(item)), workspaces)
+}
+
+/**
+ * The workspace that owns a cwd: exact path first, then the deepest containing
+ * one.
+ *
+ * The host only attaches a created session to a workspace when the request
+ * carries a `workspaceId`, so `session_create` resolves a cwd target through
+ * this rule. Workspaces without a non-empty string id are skipped: the host
+ * cannot attach a session to them.
+ */
+export function workspaceForCwd(
+  cwd: string,
+  workspaces: readonly WorkspaceSummary[],
+): WorkspaceSummary | undefined {
+  const key = cwdKey(cwd)
+  if (key === '') return undefined
+
+  const identified = workspaces.filter(hasWorkspaceId)
+  const exact = identified.find((workspace) => cwdKey(workspace.path) === key)
+  if (exact !== undefined) return exact
+  return deepestContaining(key, identified)
+}
+
+/** True when the workspace carries the id the host can attach a session to. */
+function hasWorkspaceId(
+  workspace: WorkspaceSummary,
+): workspace is WorkspaceSummary & { readonly id: string } {
+  return typeof workspace.id === 'string' && workspace.id.trim() !== ''
+}
+
+/**
+ * The deepest workspace whose path contains `key` (a comparison key).
+ *
+ * A parent workspace is listed before its nested ones, so the longest path is
+ * the most specific owner.
+ */
+function deepestContaining(
+  key: string,
+  workspaces: readonly WorkspaceSummary[],
+): WorkspaceSummary | undefined {
+  if (key === '') return undefined
+  return deepest(
+    workspaces.filter((workspace) => {
+      const root = cwdKey(workspace.path)
+      return root !== '' && isWithinPath(key, root)
+    }),
+  )
+}
+
+/** The candidate with the longest path, falling back to registry order on ties. */
+function deepest(candidates: readonly WorkspaceSummary[]): WorkspaceSummary | undefined {
+  let best: WorkspaceSummary | undefined
+  let bestLength = -1
+  for (const candidate of candidates) {
+    const length = cwdKey(candidate.path).length
+    if (best === undefined || length > bestLength) {
+      best = candidate
+      bestLength = length
+    }
+  }
+  return best
 }
 
 /** The host listing, normalized to an array. */

@@ -23,10 +23,13 @@ import { createSettings } from './helpers/settings.js'
 const callerId = 'caller'
 const alphaDir = path.resolve('/fixtures/alpha')
 const betaDir = path.resolve('/fixtures/beta')
+const nestedDir = path.join(alphaDir, 'nested')
+const standaloneDir = path.resolve('/fixtures/standalone')
 
 const workspaces = [
   { id: 'ws-alpha', title: 'Alpha Workspace', path: alphaDir },
   { id: 'ws-beta', title: 'Beta Workspace', path: betaDir },
+  { id: 'ws-alpha-nested', title: 'Nested Workspace', path: nestedDir },
 ]
 
 const catalog = {
@@ -164,23 +167,60 @@ describe('session_create', () => {
     )
   })
 
-  test('session_create inherits the caller cwd when no target is given', async () => {
+  test('session_create inherits the caller cwd when no workspace owns it', async () => {
     const { ctx, calls } = createCtx()
-    const callerCwd = path.join(alphaDir, 'sub')
+    const callerCwd = path.join(standaloneDir, 'sub')
 
     await runCreate({}, ctx, execWithCwd(callerCwd))
 
     assert.deepEqual(calls.create, [{ cwd: callerCwd }])
   })
 
+  test('session_create attaches the inherited caller cwd to the deepest workspace', async () => {
+    const { ctx, calls } = createCtx()
+
+    const text = await runCreate({}, ctx, execWithCwd(path.join(nestedDir, 'src')))
+
+    assert.deepEqual(calls.create, [{ workspaceId: 'ws-alpha-nested' }])
+    assert.match(text, /^- workspace: Nested Workspace$/m)
+  })
+
   test('session_create sends an explicit cwd in normalized form', async () => {
     const { ctx, calls } = createCtx()
-    const rawCwd = `${alphaDir.toUpperCase()}${path.sep}`
+    const rawCwd = `${standaloneDir.toUpperCase()}${path.sep}`
 
     const text = await runCreate({ cwd: rawCwd }, ctx)
 
-    assert.deepEqual(calls.create, [{ cwd: alphaDir.toUpperCase() }])
-    assert.match(text, new RegExp(`^- cwd: ${escapeRegExp(alphaDir.toUpperCase())}$`, 'm'))
+    assert.deepEqual(calls.create, [{ cwd: standaloneDir.toUpperCase() }])
+    assert.match(text, new RegExp(`^- cwd: ${escapeRegExp(standaloneDir.toUpperCase())}$`, 'm'))
+  })
+
+  test('session_create sends a cwd equal to a workspace path as that workspaceId', async () => {
+    const { ctx, calls } = createCtx()
+
+    const text = await runCreate({ cwd: `${alphaDir.toUpperCase()}${path.sep}` }, ctx)
+
+    assert.deepEqual(calls.create, [{ workspaceId: 'ws-alpha' }])
+    assert.match(text, /^- workspace: Alpha Workspace$/m)
+  })
+
+  test('session_create sends a cwd inside a workspace as the deepest workspaceId', async () => {
+    const { ctx, calls } = createCtx()
+
+    const text = await runCreate({ cwd: path.join(nestedDir, 'src') }, ctx)
+
+    assert.deepEqual(calls.create, [{ workspaceId: 'ws-alpha-nested' }])
+    assert.match(text, /^- workspace: Nested Workspace$/m)
+  })
+
+  test('session_create keeps a cwd that no workspace owns', async () => {
+    const { ctx, calls } = createCtx()
+    const cwd = path.join(standaloneDir, 'work')
+
+    const text = await runCreate({ cwd }, ctx)
+
+    assert.deepEqual(calls.create, [{ cwd }])
+    assert.match(text, /^- workspace: -$/m)
   })
 
   test('session_create resolves a workspace by exact id', async () => {
@@ -521,12 +561,14 @@ describe('session_create', () => {
     const { ctx, calls } = createCtx()
     const settings = createSettings({ [ToolName.SessionCreate]: { workspace: 'same' } })
 
+    // The policy still compares cwds; the request then carries the workspace
+    // that owns the accepted cwd so the host can group the new session.
     const inherited = await runCreate({}, ctx, execWithCwd(alphaDir), settings)
-    assert.deepEqual(calls.create, [{ cwd: alphaDir }])
+    assert.deepEqual(calls.create, [{ workspaceId: 'ws-alpha' }])
     assert.match(inherited, /^已创建会话 new-session$/m)
 
     const explicitSame = await runCreate({ cwd: alphaDir }, ctx, execWithCwd(alphaDir), settings)
-    assert.deepEqual(calls.create.at(-1), { cwd: alphaDir })
+    assert.deepEqual(calls.create.at(-1), { workspaceId: 'ws-alpha' })
     assert.match(explicitSame, /^已创建会话 new-session$/m)
 
     const denied = await runCreate({ cwd: betaDir }, ctx, execWithCwd(alphaDir), settings)
@@ -576,7 +618,7 @@ describe('session_create', () => {
 
     const inside = path.join(alphaDir, 'sub')
     const allowed = await runCreate({ cwd: inside }, ctx, defaultExec, settings)
-    assert.deepEqual(calls.create, [{ cwd: inside }])
+    assert.deepEqual(calls.create, [{ workspaceId: 'ws-alpha' }])
     assert.match(allowed, /^已创建会话 new-session$/m)
 
     const outside = await runCreate({ cwd: betaDir }, ctx, defaultExec, settings)
@@ -590,6 +632,20 @@ describe('session_create', () => {
       inheritedOutside,
       `session-hub: workspace policy "allowlist" does not allow the caller cwd "${betaDir}"`,
     )
+  })
+
+  test('workspace "allowlist" still decides by cwd when no workspace owns it', async () => {
+    const { ctx, calls } = createCtx()
+    const standalone = path.join(standaloneDir, 'work')
+    const settings = createSettings(
+      { [ToolName.SessionCreate]: { workspace: 'allowlist' } },
+      { filters: { allowWorkspaces: [standaloneDir] } },
+    )
+
+    const text = await runCreate({ cwd: standalone }, ctx, defaultExec, settings)
+
+    assert.deepEqual(calls.create, [{ cwd: standalone }])
+    assert.match(text, /^- workspace: -$/m)
   })
 
   test('workspace "same" requires a caller cwd when the target is implicit', async () => {

@@ -80,6 +80,50 @@ function createCtx(overrides: Record<string, unknown> = {}): HostContext {
 
 const exec: FakeExec = { agent: { id: callerId }, signal: undefined }
 
+// A parent workspace that is listed first and whose path contains the nested
+// one: exactly the shape that used to steal the nested workspace's sessions.
+const parentDir = path.resolve('/fixtures/dazhi')
+const childDir = path.join(parentDir, 'dazhi-teacher')
+
+const parentWorkspace = {
+  id: 'ws-dazhi',
+  title: 'dazhi',
+  path: parentDir,
+  sessionIds: ['n2'],
+}
+
+const childWorkspace = {
+  id: 'ws-dazhi-teacher',
+  title: 'dazhi-teacher',
+  path: childDir,
+  sessionIds: ['n1'],
+}
+
+const nestedItems = [
+  {
+    sessionId: 'n1',
+    cwd: path.join(childDir, 'src'),
+    projections: { values: { title: 'Nested session' } },
+  },
+  {
+    sessionId: 'n2',
+    cwd: parentDir,
+    projections: { values: { title: 'Parent session' } },
+  },
+]
+
+function nestedCtx(): HostContext {
+  return serviceContext({
+    sessionController: { list: async () => ({ items: nestedItems }) },
+    workspaceRegistry: {
+      list: () => [parentWorkspace, childWorkspace],
+      archivedSessionIds: [] as string[],
+    },
+    sessions: { get: () => undefined },
+    agents: { get: () => undefined },
+  })
+}
+
 function execWithCwd(cwd: string): FakeExec {
   return { agent: { id: callerId, session: { header: { cwd } } }, signal: undefined }
 }
@@ -153,6 +197,37 @@ describe('session_list', () => {
     assert.match(text, /s3\s+Docs update/)
     assert.doesNotMatch(text, /s2/)
     assert.match(text, /共 2 个会话（显示 2 个）$/)
+  })
+
+  test('a nested workspace is attributed to itself instead of its parent', async () => {
+    const text = await runList({}, nestedCtx())
+
+    assert.match(text, /n1\s+Nested session\s+dazhi-teacher\s+/)
+    assert.match(text, /n2\s+Parent session\s+dazhi\s+/)
+  })
+
+  test('session_list filters by the nested workspace title', async () => {
+    const text = await runList({ workspace: 'dazhi-teacher' }, nestedCtx())
+
+    assert.match(text, /n1\s+Nested session/)
+    assert.doesNotMatch(text, /n2/)
+    assert.match(text, /共 1 个会话（显示 1 个）$/)
+  })
+
+  test('session_list filters by the nested workspace id', async () => {
+    const text = await runList({ workspace: 'ws-dazhi-teacher' }, nestedCtx())
+
+    assert.match(text, /n1\s+Nested session/)
+    assert.doesNotMatch(text, /n2/)
+    assert.match(text, /共 1 个会话（显示 1 个）$/)
+  })
+
+  test('the parent workspace filter does not return a nested session it does not register', async () => {
+    const text = await runList({ workspace: 'dazhi' }, nestedCtx())
+
+    assert.match(text, /n2\s+Parent session/)
+    assert.doesNotMatch(text, /n1/)
+    assert.match(text, /共 1 个会话（显示 1 个）$/)
   })
 
   test('session_list filters by owner self using the owner index', async () => {

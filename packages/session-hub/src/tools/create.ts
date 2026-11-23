@@ -15,7 +15,13 @@ import { resolveModelSelection } from '../domain/model-selection.js'
 import { wake } from '../domain/messaging.js'
 import { renderCreated, renderText } from '../format/renders.js'
 import { recordOwner } from '../host/owner-index.js'
-import { findWorkspace, cwdKey, loadWorkspaces, normalizeCwd } from '../host/session-access.js'
+import {
+  findWorkspace,
+  cwdKey,
+  loadWorkspaces,
+  normalizeCwd,
+  workspaceForCwd,
+} from '../host/session-access.js'
 import { readServices, requireController } from '../host/services.js'
 import type { SessionCreateRequest, SessionCreateValue, WorkspaceSummary } from '../host/contracts.js'
 import { asToolArgs, stringArg, textOrDash } from '../shared/args.js'
@@ -158,9 +164,20 @@ async function executeSessionCreate(
   const policyError = await checkWorkspacePolicy(ctx, policy.workspace, settings, target, callerCwd)
   if (policyError !== null) return policyError
 
+  // The host registers a new session in `workspace.sessionIds` only when the
+  // create request names a workspace, so a cwd target that belongs to one is
+  // sent as that workspace instead of as a bare cwd.
+  const owningWorkspace =
+    target.kind === 'workspace' || target.cwd === ''
+      ? undefined
+      : workspaceForCwd(target.cwd, await loadWorkspaces(readServices(ctx).workspaces))
+  const owningWorkspaceId = typeof owningWorkspace?.id === 'string' ? owningWorkspace.id : ''
+
   const request: SessionCreateRequest = {}
   if (target.kind === 'workspace') {
     request.workspaceId = typeof target.workspace?.id === 'string' ? target.workspace.id : ''
+  } else if (owningWorkspaceId !== '') {
+    request.workspaceId = owningWorkspaceId
   } else if (target.cwd !== '') {
     request.cwd = target.cwd
   }
@@ -219,7 +236,7 @@ async function executeSessionCreate(
 
   const view: CreatedSessionView = {
     sessionId,
-    workspace: textOrDash(target.workspace?.title),
+    workspace: textOrDash((target.workspace ?? owningWorkspace)?.title),
     cwd: target.kind === 'workspace' ? '-' : target.cwd === '' ? '-' : target.cwd,
     agentPreset: presetLabel(created, agentPreset),
     owner,

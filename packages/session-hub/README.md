@@ -155,6 +155,8 @@ DeepSeek Harness（DSH）的跨会话工具插件：查看、创建、管理会�
 - 关闭调用方自身默认被拒绝：`session-hub: SELF_CLOSE_FORBIDDEN: a session cannot close itself`；`close.allowSelf: true` 后允许，`confirm: true` 本身不能绕过该默认。
 - `session_update` 未提供任何更新字段时返回 `session-hub: nothing to update`；`workspace` 与 `cwd` 同时提供时 `session_create` 返回 `session-hub: workspace and cwd are mutually exclusive`。
 - `session_create` 省略 `workspace` / `cwd` 时使用调用方 cwd；`provider` / `reasoning_effort` 都要求同时提供 `model`，省略 `provider` 时会在模型目录中解析唯一提供该模型的 provider。
+- 会话的工作区归属按固定优先级判定：宿主给出的 `workspaceId` → 工作区 `sessionIds` 登记（多个命中取 `path` 最深的）→ `cwd` 落在工作区 `path` 之下（同样取最深的）。因此嵌套工作区的会话归属子工作区，不会因为父工作区在列表中靠前而被父工作区“抢先”。
+- 目标为 `cwd`（含继承的调用方 cwd）时，`session_create` 会反查该 cwd 所属的工作区（先精确匹配 `path`，再取最深包含者）并以 `workspaceId` 提交，使新会话被登记进该工作区的 `sessionIds`；反查不到时仍按 `cwd` 创建，允许未分组。`create.workspace` 策略判定依据仍是 cwd 比较，不受该反查影响。
 - `session_get` 只统计 user / assistant 消息，每条截断 500 字符。无文本的消息按内容渲染：有 `tool-call` 块时显示 `(工具调用: <工具名>[, ...])`（按出现顺序），只有 `reasoning` 块时显示 `(仅推理内容)`，两者都没有才显示 `(无文本内容)`。
 - `session_get` 通过 `sessions`（live 会话）或 `sessionQuery.observeSession`（cold 会话）读取会话头与事件；读取失败返回 `session-hub: GET_FAILED: <原始错误>`，不再把任何失败都伪装成 `not found`。
 - `session_list` 的 `owner: self` 表示“调用方自己创建的会话”；`any` 是默认值，不做所有者过滤。
