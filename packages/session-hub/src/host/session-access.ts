@@ -67,9 +67,49 @@ export function sessionTitle(item: SessionSummary): string {
   return typeof title === 'string' ? title : ''
 }
 
+/** A recorded model choice, narrowed to the strings a renderer can print. */
+interface RecordedModelSelection {
+  /** Provider route; `''` when the host recorded none. */
+  readonly provider: string
+  /** Provider-owned model id; always non-empty. */
+  readonly model: string
+}
+
+/**
+ * The model choice recorded for a session, or `undefined` when it has none.
+ *
+ * The projection nests the choice one level below `modelSelection`:
+ * `{ lastUsed, pending }`. `lastUsed` is what the latest recorded model request
+ * used, so it wins over a `pending` choice that has not been used yet. A
+ * choice whose model is not a non-empty string is "no model": inventing one
+ * would be worse than the `-` placeholder.
+ */
+function recordedModelSelection(item: SessionSummary): RecordedModelSelection | undefined {
+  const selection = item.projections?.values?.modelSelection
+  const record = selection?.lastUsed ?? selection?.pending
+  if (record === undefined || record === null) return undefined
+
+  const model = record.model
+  if (typeof model !== 'string' || model === '') return undefined
+  const provider = record.provider
+  return { provider: typeof provider === 'string' ? provider : '', model }
+}
+
+/** The model id of a session, or `''` (the MODEL column then renders `-`). */
 export function sessionModel(item: SessionSummary): string {
-  const model = item.projections?.values?.modelSelection?.model
-  return typeof model === 'string' ? model : ''
+  return recordedModelSelection(item)?.model ?? ''
+}
+
+/**
+ * The model of a session prefixed with its provider, e.g. `topspeed/moxing-…`.
+ *
+ * The provider is optional in the projection, so a session that only carries a
+ * model id is rendered as that id rather than as a dangling `/model`.
+ */
+export function sessionModelDetail(item: SessionSummary): string {
+  const record = recordedModelSelection(item)
+  if (record === undefined) return ''
+  return record.provider === '' ? record.model : `${record.provider}/${record.model}`
 }
 
 export function sessionUpdatedAt(item: SessionSummary): unknown {
@@ -292,16 +332,34 @@ export async function readSessionTitles(
   return titles
 }
 
-/** Status implied by a listing row, ignoring archiving. */
-export function baseSessionStatus(item: SessionSummary): SessionStatus {
-  if (item.running === true || item.status === SessionStatus.Running) return SessionStatus.Running
-  if (item.blank === true || item.status === SessionStatus.Blank) return SessionStatus.Blank
-  return SessionStatus.Idle
+/**
+ * The one status rule: archived > running > blank > idle.
+ *
+ * `blank` means "created but never ran", which is a distinct state from `idle`
+ * and must survive an agent being loaded for the session. Both read tools call
+ * this function, so a session can never be `blank` in `session_list` and `idle`
+ * in `session_get`.
+ *
+ * The listing row is authoritative whenever it exists. The live agent status is
+ * a fallback for a session the listing does not know (a listing that failed, or
+ * a controller the profile does not provide), and `unknown` is what remains.
+ */
+export function statusOf(
+  item: SessionSummary | undefined,
+  agentStatus: string,
+  archived: boolean,
+): SessionStatus {
+  if (archived) return SessionStatus.Archived
+  if (item?.running === true || agentStatus === SessionStatus.Running) return SessionStatus.Running
+  if (item?.blank === true) return SessionStatus.Blank
+  if (item !== undefined) return SessionStatus.Idle
+  if (agentStatus !== '') return toSessionStatus(agentStatus)
+  return SessionStatus.Unknown
 }
 
 /** Status of a listing row, with the archived projection taking precedence. */
 export function sessionStatus(item: SessionSummary, archived: ReadonlySet<string>): SessionStatus {
-  return archived.has(sessionIdOf(item)) ? SessionStatus.Archived : baseSessionStatus(item)
+  return statusOf(item, '', archived.has(sessionIdOf(item)))
 }
 
 function toSessionStatus(value: string): SessionStatus {
@@ -328,20 +386,41 @@ function readAgentStatus(services: HostServices, id: string): string {
   }
 }
 
-/** Resolve the status shown by `session_get`. */
-export async function resolveSessionStatus(
+/**
+ * The listing facts `session_get` renders about one session.
+ *
+ * Both come from the same listing row, so they are resolved together: one read
+ * cannot disagree with itself, and the detail's `- status:` line stays equal to
+ * what `session_list` prints for the same session.
+ */
+export interface SessionReadState {
+  readonly status: SessionStatus
+  /** `provider/model` of the recorded choice; `''` when the session has none. */
+  readonly model: string
+}
+
+/**
+ * Resolve the status and model of one session by id (`session_get`).
+ *
+ * The rule itself lives in `statusOf`; this function only performs the two
+ * reads that rule needs. Archiving is a profile-wide fact the listing cannot
+ * see, while `blank` exists only on the listing row, so both are read — for an
+ * archived session too, because the same row feeds the model line.
+ *
+ * `findSessionItem` pulls the full listing on every call. That is a known cost
+ * of this path, deliberately not optimized here.
+ */
+export async function resolveSessionState(
   services: HostServices,
   controller: SessionController | undefined,
   id: string,
-): Promise<SessionStatus> {
-  if (isArchived(services.workspaces, id)) return SessionStatus.Archived
-
-  const agentStatus = readAgentStatus(services, id)
-  if (agentStatus !== '') return toSessionStatus(agentStatus)
-
+): Promise<SessionReadState> {
   const item = await findSessionItem(controller, id)
-  if (item !== undefined) return baseSessionStatus(item)
-  return SessionStatus.Unknown
+  const agentStatus = readAgentStatus(services, id)
+  return {
+    status: statusOf(item, agentStatus, isArchived(services.workspaces, id)),
+    model: item === undefined ? '' : sessionModelDetail(item),
+  }
 }
 
 /** One exact read of a session: its durable header and committed events. */

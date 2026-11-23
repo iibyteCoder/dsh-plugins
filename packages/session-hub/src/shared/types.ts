@@ -188,6 +188,8 @@ export interface SessionDetail {
   readonly origin: unknown
   readonly agentPreset: unknown
   readonly status: SessionStatus
+  /** `provider/model` of the session's recorded choice; `''` when it has none. */
+  readonly model: string
   readonly owner: string
   readonly recentMessages: readonly SessionMessageView[]
 }

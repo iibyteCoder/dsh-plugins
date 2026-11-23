@@ -13,8 +13,23 @@ export interface SessionQuery {
   readonly search?: string
 }
 
-export interface SessionModelProjection {
+/** One recorded model choice: the host stores provider and model together. */
+export interface ModelSelectionRecord {
+  readonly provider?: unknown
   readonly model?: unknown
+  readonly reasoningEffort?: unknown
+}
+
+/**
+ * The host's `modelSelection` projection state.
+ *
+ * `lastUsed` is the choice of the latest recorded model request; `pending` is a
+ * choice recorded for the next step but not yet used. Both are `null` until a
+ * model is selected, so neither level may be assumed to exist.
+ */
+export interface SessionModelProjection {
+  readonly lastUsed?: ModelSelectionRecord | null
+  readonly pending?: ModelSelectionRecord | null
 }
 
 export interface SessionProjectionValues {

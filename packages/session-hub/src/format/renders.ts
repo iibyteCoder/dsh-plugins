@@ -81,6 +81,7 @@ export function renderSessionDetail(detail: SessionDetail): string {
     `- parentSession: ${displayValue(detail.parentSession)}`,
     `- origin: ${displayValue(detail.origin)}`,
     `- agentPreset: ${displayValue(detail.agentPreset)}`,
+    `- model: ${displayValue(detail.model)}`,
     `- status: ${detail.status}`,
     `- owner: ${detail.owner}`,
   ]

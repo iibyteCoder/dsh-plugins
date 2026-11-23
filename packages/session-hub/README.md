@@ -159,6 +159,8 @@ DeepSeek Harness（DSH）的跨会话工具插件：查看、创建、管理会�
 - 目标为 `cwd`（含继承的调用方 cwd）时，`session_create` 会反查该 cwd 所属的工作区（先精确匹配 `path`，再取最深包含者）并以 `workspaceId` 提交，使新会话被登记进该工作区的 `sessionIds`；反查不到时仍按 `cwd` 创建，允许未分组。`create.workspace` 策略判定依据仍是 cwd 比较，不受该反查影响。
 - `session_get` 只统计 user / assistant 消息，每条截断 500 字符。无文本的消息按内容渲染：有 `tool-call` 块时显示 `(工具调用: <工具名>[, ...])`（按出现顺序），只有 `reasoning` 块时显示 `(仅推理内容)`，两者都没有才显示 `(无文本内容)`。
 - `session_get` 通过 `sessions`（live 会话）或 `sessionQuery.observeSession`（cold 会话）读取会话头与事件；读取失败返回 `session-hub: GET_FAILED: <原始错误>`，不再把任何失败都伪装成 `not found`。
+- 模型来自宿主的 `modelSelection` 投影，形状为 `{ lastUsed, pending }`：先取 `lastUsed`，为空再取 `pending`，模型不是非空字符串时视为“没有模型”。`session_list` 的 MODEL 列只显示模型 id（没有则 `-`）；`session_get` 显示 `- model: <provider>/<model>`，投影里没有 provider 时只显示模型 id，两者都没有时显示 `-`。
+- 会话状态只有一条判定规则：`archived` > `running` > `blank` > `idle`；列表里找不到该会话时才回落到 live agent 状态，仍无信息则是 `unknown`。`session_list` 与 `session_get` 共用该规则，所以同一会话在两处的状态必然一致——`blank`（创建后从未运行）不会因为该会话已有已加载的 agent 而变成 `idle`，归档也优先于 `running`。
 - `session_list` 的 `owner: self` 表示“调用方自己创建的会话”；`any` 是默认值，不做所有者过滤。
 - `session_search` 每个会话只渲染一条最佳命中片段（截断 200 字符），摘要格式为 `共 N 条命中，涉及 M 个会话（显示 K 个）`：N 是宿主原始命中条数，M 是去重后的会话数，K 是实际渲染行数。
 

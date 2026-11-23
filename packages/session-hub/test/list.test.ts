@@ -45,7 +45,10 @@ const items: readonly SessionItem[] = [
     running: true,
     updatedAt: Date.UTC(2026, 0, 2, 3, 4),
     projections: {
-      values: { title: 'Fix login bug', modelSelection: { model: 'deepseek-chat' } },
+      values: {
+        title: 'Fix login bug',
+        modelSelection: { lastUsed: { provider: 'p1', model: 'deepseek-chat' } },
+      },
     },
   },
   {
@@ -54,7 +57,11 @@ const items: readonly SessionItem[] = [
     blank: true,
     updatedAt: Date.UTC(2026, 0, 3, 4, 5),
     projections: {
-      values: { title: 'Beta scratch', modelSelection: { model: 'deepseek-reasoner' } },
+      values: {
+        title: 'Beta scratch',
+        // An unused recorded choice still names the model the session will use.
+        modelSelection: { lastUsed: null, pending: { provider: 'p2', model: 'deepseek-reasoner' } },
+      },
     },
   },
   {
@@ -163,6 +170,7 @@ describe('session_list', () => {
     const text = await runList({})
 
     assert.match(text, /^ID\s+TITLE\s+WORKSPACE\s+CWD\s+STATUS\s+MODEL\s+OWNER\s+UPDATED/)
+    // The MODEL column shows the model id; the provider belongs to session_get.
     assert.match(
       text,
       /s1\s+Fix login bug\s+Alpha Workspace\s+.*\s+running\s+deepseek-chat\s+-\s+\d{4}-\d{2}-\d{2} \d{2}:\d{2}/,
@@ -239,6 +247,92 @@ describe('session_list', () => {
     assert.doesNotMatch(text, /s1/)
     assert.doesNotMatch(text, /s3/)
     assert.match(text, /共 1 个会话（显示 1 个）$/)
+  })
+
+  test('session_list reads the model from modelSelection.lastUsed', async () => {
+    const text = await runList({})
+
+    assert.match(text, /s1\s+Fix login bug\s+Alpha Workspace\s+.*\s+running\s+deepseek-chat\s+-/)
+  })
+
+  test('session_list falls back to modelSelection.pending when lastUsed is null', async () => {
+    const text = await runList({})
+
+    assert.match(text, /s2\s+Beta scratch\s+-\s+.*\s+blank\s+deepseek-reasoner\s+-/)
+  })
+
+  test('session_list renders "-" for a session without a recorded model', async () => {
+    const text = await runList({})
+
+    assert.match(text, /s3\s+Docs update\s+Alpha Workspace\s+.*\s+idle\s+-\s+-/)
+  })
+
+  test('session_list renders "-" when both model choices are empty', async () => {
+    const ctx = createCtx({
+      sessionController: {
+        list: async () => ({
+          items: [
+            {
+              sessionId: 's1',
+              cwd: alphaDir,
+              projections: {
+                values: { title: 'No model', modelSelection: { lastUsed: null, pending: null } },
+              },
+            },
+          ],
+        }),
+      },
+    })
+
+    const text = await runList({}, ctx)
+
+    assert.match(text, /s1\s+No model\s+.*\s+idle\s+-\s+-/)
+  })
+
+  test('session_list ignores a non-string model recorded by a malformed projection', async () => {
+    const ctx = createCtx({
+      sessionController: {
+        list: async () => ({
+          items: [
+            {
+              sessionId: 's1',
+              cwd: alphaDir,
+              projections: { values: { title: 'Bad model', modelSelection: { lastUsed: { model: 42 } } } },
+            },
+          ],
+        }),
+      },
+    })
+
+    const text = await runList({}, ctx)
+
+    assert.match(text, /s1\s+Bad model\s+.*\s+idle\s+-\s+-/)
+  })
+
+  test('session_list shows the model id only, never the provider', async () => {
+    const ctx = createCtx({
+      sessionController: {
+        list: async () => ({
+          items: [
+            {
+              sessionId: 's1',
+              cwd: alphaDir,
+              projections: {
+                values: {
+                  title: 'Provider model',
+                  modelSelection: { lastUsed: { provider: 'topspeed', model: 'moxing-flash' } },
+                },
+              },
+            },
+          ],
+        }),
+      },
+    })
+
+    const text = await runList({}, ctx)
+
+    assert.match(text, /s1\s+Provider model\s+.*\s+idle\s+moxing-flash\s+-/)
+    assert.doesNotMatch(text, /topspeed/)
   })
 
   test('session_list filters by archived status', async () => {

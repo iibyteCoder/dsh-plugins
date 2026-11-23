@@ -69,7 +69,19 @@ interface ObservationCall {
 function createCtx(overrides: Record<string, unknown> = {}): HostContext {
   return serviceContext({
     sessionController: {
-      list: async () => ({ items: [{ sessionId: 's1', cwd: alphaDir }] }),
+      list: async () => ({
+        items: [
+          {
+            sessionId: 's1',
+            cwd: alphaDir,
+            projections: {
+              values: {
+                modelSelection: { lastUsed: { provider: 'p1', model: 'model-a' } },
+              },
+            },
+          },
+        ],
+      }),
     },
     workspaceRegistry: {
       list: () => [{ id: 'ws-alpha', title: 'Alpha Workspace', path: alphaDir }],
@@ -135,6 +147,14 @@ function ctxWithEvents(customEvents: readonly unknown[]): HostContext {
   })
 }
 
+/** A ctx whose listing row is `item`, with no live agent. */
+function ctxWithItem(item: Record<string, unknown>): HostContext {
+  return createCtx({
+    sessionController: { list: async () => ({ items: [{ sessionId: 's1', cwd: alphaDir, ...item }] }) },
+    agents: { get: () => undefined },
+  })
+}
+
 /** An assistant message event shaped like the host log. */
 function assistantEvent(content: unknown): Record<string, unknown> {
   return { type: 'assistant/message', data: { message: { role: 'assistant', content } } }
@@ -163,6 +183,7 @@ describe('session_get', () => {
     assert.match(text, /^- parentSession: s0$/m)
     assert.match(text, /^- origin: subagent$/m)
     assert.match(text, /^- agentPreset: default$/m)
+    assert.match(text, /^- model: p1\/model-a$/m)
     assert.match(text, /^- status: running$/m)
     assert.match(text, /^- owner: self$/m)
     // The configured default is ten recent messages, so both are rendered.
@@ -415,6 +436,68 @@ describe('session_get', () => {
 
     const text = await runGet({ session_id: 's1' }, ctx)
     assert.match(text, /^- status: running$/m)
+  })
+
+  test('session_get renders the recorded model as provider/model', async () => {
+    const text = await runGet({ session_id: 's1' })
+
+    assert.match(text, /^- model: p1\/model-a$/m)
+  })
+
+  test('session_get falls back to the pending model choice', async () => {
+    const ctx = ctxWithItem({
+      projections: {
+        values: { modelSelection: { lastUsed: null, pending: { provider: 'p2', model: 'model-b' } } },
+      },
+    })
+
+    const text = await runGet({ session_id: 's1' }, ctx)
+
+    assert.match(text, /^- model: p2\/model-b$/m)
+  })
+
+  test('session_get renders only the model when no provider was recorded', async () => {
+    const ctx = ctxWithItem({
+      projections: { values: { modelSelection: { lastUsed: { model: 'model-c' } } } },
+    })
+
+    const text = await runGet({ session_id: 's1' }, ctx)
+
+    assert.match(text, /^- model: model-c$/m)
+  })
+
+  test('session_get renders "-" when both model choices are empty', async () => {
+    const ctx = ctxWithItem({
+      projections: { values: { modelSelection: { lastUsed: null, pending: null } } },
+    })
+
+    const text = await runGet({ session_id: 's1' }, ctx)
+
+    assert.match(text, /^- model: -$/m)
+  })
+
+  test('session_get renders "-" for a session without a model projection', async () => {
+    const text = await runGet({ session_id: 's1' }, ctxWithItem({}))
+
+    assert.match(text, /^- model: -$/m)
+  })
+
+  test('session_get renders "-" when the session is not in the listing', async () => {
+    const ctx = createCtx({
+      sessionController: { list: async () => ({ items: [] }) },
+      agents: { get: () => undefined },
+    })
+
+    const text = await runGet({ session_id: 's1' }, ctx)
+
+    assert.match(text, /^- model: -$/m)
+    assert.match(text, /^- status: unknown$/m)
+  })
+
+  test('session_get renders "-" for the model when no sessionController exists', async () => {
+    const text = await runGet({ session_id: 's1' }, createCtx({ sessionController: undefined }))
+
+    assert.match(text, /^- model: -$/m)
   })
 
   test('session_get renders without a sessionController service', async () => {

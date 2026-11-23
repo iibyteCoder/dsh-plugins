@@ -41,7 +41,12 @@ const session = {
   cwd: rootDir,
   running: true,
   updatedAt: createdAt,
-  projections: { values: { title: 'Host session', modelSelection: { model: 'model-a' } } },
+  projections: {
+    values: {
+      title: 'Host session',
+      modelSelection: { lastUsed: { provider: 'p1', model: 'model-a' } },
+    },
+  },
 }
 const workspace = { id: 'ws-alpha', title: 'Workspace One', path: rootDir, sessionIds: ['s1'] }
 const reply = {

@@ -19,7 +19,7 @@ import {
   loadWorkspaces,
   matchesWorkspace,
   readSessionSnapshot,
-  resolveSessionStatus,
+  resolveSessionState,
   sessionCwd,
   sessionIdOf,
   sessionModel,
@@ -276,7 +276,10 @@ async function executeSessionGet(
     return sessionHubError(ErrorCode.ScopeDenied, `session "${id}" is outside the configured read scope`)
   }
 
-  const status = await resolveSessionStatus(services, services.controller, id)
+  // The status and the recorded model both come from the listing row, so they
+  // are resolved in one read: `- status:` must agree with `session_list`, and
+  // `- model:` has nowhere else to come from.
+  const state = await resolveSessionState(services, services.controller, id)
 
   const recentCount = integerOption(
     args.include_recent,
@@ -293,7 +296,8 @@ async function executeSessionGet(
     parentSession: header.parentSession ?? header.parentSessionId,
     origin: header.origin,
     agentPreset: header.agentPreset ?? header.agentPresetId,
-    status,
+    status: state.status,
+    model: state.model,
     owner: ownerLabel(ownerId, callerId),
     recentMessages,
   }
