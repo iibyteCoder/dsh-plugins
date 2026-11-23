@@ -15,6 +15,12 @@ export const MIN_LIST_LIMIT = 1
 /** Largest accepted `session_list` limit. */
 export const MAX_LIST_LIMIT = 200
 
+/** Default number of `session_list` rows to skip. */
+export const DEFAULT_LIST_OFFSET = 0
+
+/** Smallest accepted `session_list` offset. */
+export const MIN_LIST_OFFSET = 0
+
 /** Smallest accepted `session_get.include_recent`. */
 export const MIN_RECENT_MESSAGES = 0
 

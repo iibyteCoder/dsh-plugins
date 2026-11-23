@@ -137,7 +137,7 @@ DeepSeek Harness（DSH）的跨会话工具插件：查看、创建、管理会�
 
 | 工具 | 参数 | 是否唤醒 | 默认 `confirm` |
 | --- | --- | --- | --- |
-| `session_list` | `workspace`（id/标题/路径）、`cwd`、`title_contains`、`owner`（`self`/`any`/会话 id，默认 `any`）、`status`（默认取配置）、`limit`（默认取配置，最大 200） | 否 | 不需要 |
+| `session_list` | `workspace`（id/标题/路径）、`cwd`、`title_contains`、`owner`（`self`/`any`/会话 id，默认 `any`）、`status`（枚举，默认取配置）、`limit`（默认取配置，最大 200）、`offset`（默认 0，跳过多少条） | 否 | 不需要 |
 | `session_get` | `session_id`（必填）、`include_recent`（默认取配置，0–50） | 否 | 不需要 |
 | `session_create` | `message`（默认必填）、`workspace` 或 `cwd`（互斥）、`title`、`agent_preset`、`model`、`provider`、`reasoning_effort` | 是（创建即启动） | 不需要 |
 | `session_update` | `session_id`（必填）、`title`、`model`、`provider`、`reasoning_effort`、`confirm`（按策略出现） | 否 | `never` |
@@ -162,6 +162,8 @@ DeepSeek Harness（DSH）的跨会话工具插件：查看、创建、管理会�
 - 模型来自宿主的 `modelSelection` 投影，形状为 `{ lastUsed, pending }`：先取 `lastUsed`，为空再取 `pending`，模型不是非空字符串时视为“没有模型”。`session_list` 的 MODEL 列只显示模型 id（没有则 `-`）；`session_get` 显示 `- model: <provider>/<model>`，投影里没有 provider 时只显示模型 id，两者都没有时显示 `-`。
 - 会话状态只有一条判定规则：`archived` > `running` > `blank` > `idle`；列表里找不到该会话时才回落到 live agent 状态，仍无信息则是 `unknown`。`session_list` 与 `session_get` 共用该规则，所以同一会话在两处的状态必然一致——`blank`（创建后从未运行）不会因为该会话已有已加载的 agent 而变成 `idle`，归档也优先于 `running`。
 - `session_list` 的 `owner: self` 表示“调用方自己创建的会话”；`any` 是默认值，不做所有者过滤。
+- `session_list` 的 `status` 在参数 schema 中带 `enum`（`all` / `running` / `idle` / `blank` / `archived`），拼错的值由宿主直接拒绝，不再静默回退成 `all`；执行层仍保留一次归一化作为兜底。
+- `session_list` 分页：先按全部过滤条件得到完整集合，再 `slice(offset, offset + limit)`。`offset` 小于 0 夹到 0，非数字回落到 0，超过匹配总数时返回 `未找到匹配的会话。`。页脚在 `offset === 0` 时保持 `共 N 个会话（显示 M 个）`，`offset > 0` 时改为 `共 N 个会话（第 X–Y 条，共 N 条匹配）`（X = offset+1，Y = offset+M）；当后面还有匹配行时追加一行 `还有 Z 条未显示，增大 offset 继续`。
 - `session_search` 每个会话只渲染一条最佳命中片段（截断 200 字符），摘要格式为 `共 N 条命中，涉及 M 个会话（显示 K 个）`：N 是宿主原始命中条数，M 是去重后的会话数，K 是实际渲染行数。
 
 ## 消息语义
@@ -188,7 +190,7 @@ DeepSeek Harness（DSH）的跨会话工具插件：查看、创建、管理会�
 - 变为空闲后读取目标最新的一条 assistant 消息，按 `replyMaxChars` 截断，渲染为 `会话 <id> 已空闲`（有回复时追加 `- reply: ...`）。
 - `reply: false` 时完全不读取回复，只返回空闲状态。
 - 回复与会话头使用与 `session_get` 相同的读取路径：live 会话读 `sessions`，cold 会话读 `sessionQuery.observeSession`；读取失败时仍返回空闲状态，只是不再附带 `- reply`。
-- 归档会话立即返回 `会话 <id> 已归档，不会运行`；目标未加载（cold）立即返回 `会话 <id> 空闲（未加载）`。
+- 归档会话立即返回 `会话 <id> 已归档，不会运行`；目标未加载（cold）但会话确实存在时立即返回 `会话 <id> 空闲（未加载）`。会话是否存在先查 `sessionController.list`，列表里没有再用 `sessionQuery.observeSession` / `sessions` 精确读一次；两者都拿不到时返回 `session-hub: SESSION_NOT_FOUND: session "<id>" not found`，而不是伪装成“空闲（未加载）”。
 - 超时返回 `session-hub: WAIT_TIMEOUT: session "<id>" did not become idle within <n>ms`。
 - 它不是请求/响应关联：只保证“等待结束时目标空闲”，取回的回复可能来自更早的回合；宿主 agent 没有 `whenIdle` 能力时视为立即空闲。
 - 不投递任何消息；默认不需要 `confirm`，但可按 `targets` / `confirm` 策略收紧。
@@ -247,7 +249,7 @@ ${DSH_HOME:-~/.dsh}/storages/session-hub/owners.json
 pnpm install   # 安装 TypeScript、tsx、schemastery 与宿主类型包
 pnpm check     # tsc --noEmit，检查 src 与 test 类型
 pnpm build     # rimraf lib 后 tsc -p tsconfig.build.json，src/ → lib/
-pnpm test      # tsx --test，全部 261 个测试
+pnpm test      # tsx --test，全部 328 个测试
 ```
 
 安装到指定 profile（`lib/` 已被 gitignore，必须先构建）：
@@ -271,7 +273,7 @@ dsh plugin --profile <name> add link:D:\myprojects\projects\dsh-plugins\packages
 - **`wait` 不是请求/响应关联**：只等待目标空闲并返回最新 assistant 消息，超时后不撤回任何消息；`timeoutMaxMs` 同时是默认值与上限。
 - **所有权覆盖不完整**：只记录本插件 `session_create` 创建的会话；插件启用前存在的会话在 `targets: owned` / `confirm: non-owned` 下永远视为“所有权未知”。
 - **索引会累积且无跨进程锁**：已删除会话的记录不会自动清理；多个 DSH 进程写同一 `DSH_HOME` 时可能互相覆盖。
-- **输出为纯文本且截断**：列表最多 200 行；`session_get` 最近消息最多 50 条、每条 500 字符；`session_wait` 回复由 `replyMaxChars` 控制；`session_search` 片段最多 200 字符，且没有结构化输出字段。
+- **输出为纯文本且截断**：列表每页最多 200 行，用 `offset` 翻页；`session_get` 最近消息最多 50 条、每条 500 字符；`session_wait` 回复由 `replyMaxChars` 控制；`session_search` 片段最多 200 字符，且没有结构化输出字段。
 - **依赖宿主服务**：某些 profile 可能不提供 `sessionController`、`workspaceController`、`sessions` 或 `sessionQuery`，相关工具会返回服务不可用的错误文本；`session_get` / `session_wait` 的会话读取需要 `sessions` 或 `sessionQuery` 至少有一个可用。
 - **`steer` 会影响正在运行的回合**：消息插入目标下一步，可能改变其当前任务走向；需要排队语义时配置 `whenRunning: queue`。
 - **没有发送预算**：不限制消息条数、频率或目标数量，需要节制时由调用方自行控制。

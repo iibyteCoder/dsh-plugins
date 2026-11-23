@@ -21,10 +21,11 @@ import { randomUUID } from 'node:crypto'
 
 import type { AgentStatus } from '@deepseek-ai/dsh-agent'
 
-import { requireController, serviceOf } from '../host/services.js'
+import { readServices, requireController, serviceOf } from '../host/services.js'
 import type { AgentResolution, AgentRegistry, TargetAgent } from '../host/contracts.js'
 import {
   eventMessageText,
+  findSessionItem,
   lastAssistantEvent,
   readArchivedIds,
   readSessionSnapshot,
@@ -154,6 +155,8 @@ export async function wake(ctx: HostContext, options: DeliveryOptions): Promise<
  *
  * An archived session can never run, and a session with no loaded agent has
  * nothing to wait for; both return immediately with a distinguishable status.
+ * A missing session is reported as `notFound` instead of `cold`: the caller
+ * cannot otherwise tell "exists but is not loaded" from "does not exist".
  * A timeout returns without touching the target. With `readReply: false` the
  * wait still happens, but the session log is not read at all.
  */
@@ -169,6 +172,9 @@ export async function waitForIdle(
 
   const agent = readAgent(ctx, sessionId)
   if (agent === undefined || agent === null) {
+    if (!(await sessionExists(ctx, sessionId))) {
+      return { status: WaitOutcome.NotFound, reply: '' }
+    }
     return { status: WaitOutcome.Cold, reply: '' }
   }
 
@@ -250,6 +256,25 @@ function readAgent(ctx: HostContext, sessionId: string): TargetAgent | undefined
     return agents?.get?.(sessionId)
   } catch {
     return undefined
+  }
+}
+
+/**
+ * Whether the host knows this session id at all.
+ *
+ * The listing is the cheap path and agrees with `session_list`; a session the
+ * listing misses is still probed with the same exact read `session_get` uses,
+ * so a stale listing cannot turn a real session into "not found". Only when
+ * both reads fail to produce it is the id reported as absent.
+ */
+async function sessionExists(ctx: HostContext, sessionId: string): Promise<boolean> {
+  if ((await findSessionItem(readServices(ctx).controller, sessionId)) !== undefined) return true
+
+  try {
+    await readSessionSnapshot(ctx, sessionId)
+    return true
+  } catch {
+    return false
   }
 }
 

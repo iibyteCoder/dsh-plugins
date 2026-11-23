@@ -145,11 +145,13 @@ describe('tool schemas', () => {
 
   test('numeric options do not rely on minimum or maximum', () => {
     const limit = parametersOf(toolByName('session_list')).properties.limit
+    const offset = parametersOf(toolByName('session_list')).properties.offset
     const includeRecent = parametersOf(toolByName('session_get')).properties.include_recent
     const timeoutMs = parametersOf(toolByName('session_wait')).properties.timeout_ms
 
     const entries: readonly (readonly [string, Record<string, unknown> | undefined])[] = [
       ['session_list.limit', limit],
+      ['session_list.offset', offset],
       ['session_get.include_recent', includeRecent],
       ['session_wait.timeout_ms', timeoutMs],
     ]
@@ -176,9 +178,22 @@ describe('tool schemas', () => {
     const hardened = parametersOf(toolByName('session_list', 'hardened')).properties.status
 
     assert.equal(status?.type, 'string')
-    assert.deepEqual(status?.enum, ['running', 'idle', 'blank', 'archived', 'all'])
+    assert.deepEqual(status?.enum, ['all', 'running', 'idle', 'blank', 'archived'])
     assert.equal(status?.default, 'all')
     assert.equal(hardened?.default, 'running')
+    // The host validates against this enum, so a misspelled filter is rejected
+    // instead of silently falling back to "all"; the executor's normalization
+    // remains only as a defensive fallback.
+    assert.deepEqual(hardened?.enum, ['all', 'running', 'idle', 'blank', 'archived'])
+  })
+
+  test('session_list declares an integer offset for pagination', () => {
+    const offset = parametersOf(toolByName('session_list')).properties.offset
+
+    assert.ok(offset !== undefined, 'session_list must declare offset')
+    assert.equal(offset.type, 'integer')
+    assert.equal(offset.default, 0)
+    assert.match(String(offset.description), /skip/i)
   })
 
   test('session_send only declares a target and a message by default', () => {

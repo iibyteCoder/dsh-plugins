@@ -40,7 +40,9 @@ const SESSION_WAKE_DESCRIPTION = [
 
 const SESSION_WAIT_DESCRIPTION = [
   'Wait for another DeepSeek Harness session to become idle and return its latest assistant reply.',
-  'An archived session and a session that is not loaded return immediately. This tool never asks for confirmation unless configured.',
+  'An archived session and a session that exists but is not loaded return immediately.',
+  'A session id that neither the listing nor the session store knows is reported as SESSION_NOT_FOUND.',
+  'This tool never asks for confirmation unless configured.',
 ].join(' ')
 
 const SELF_TARGET_DESCRIPTION = 'Sending to itself is refused.'
@@ -252,6 +254,9 @@ async function executeSessionWait(
 
   const timeoutMs = effectiveTimeout(policy, args.timeout_ms)
   const result = await waitForIdle(ctx, sessionId, timeoutMs, { readReply: policy.reply })
+  // Failures of the wait itself (`WAIT_TIMEOUT`, `SESSION_NOT_FOUND`) are
+  // rendered by `renderWait` as coded error text, so a caller never mistakes a
+  // missing session for the success state "idle but not loaded".
   return renderWait(sessionId, result.status, timeoutMs, result.reply, policy.replyMaxChars)
 }
 

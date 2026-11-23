@@ -34,6 +34,7 @@ export enum ErrorCode {
   SelfCloseForbidden = 'SELF_CLOSE_FORBIDDEN',
   SelfTarget = 'SELF_TARGET',
   SessionArchived = 'SESSION_ARCHIVED',
+  SessionNotFound = 'SESSION_NOT_FOUND',
   GetFailed = 'GET_FAILED',
   WaitTimeout = 'WAIT_TIMEOUT',
   SearchUnavailable = 'SEARCH_UNAVAILABLE',
@@ -58,12 +59,14 @@ export enum StatusFilter {
   Archived = 'archived',
 }
 
-/** Outcome of `session_wait`, distinguishing the four terminal states. */
+/** Outcome of `session_wait`, distinguishing the five terminal states. */
 export enum WaitOutcome {
   Archived = 'archived',
   Cold = 'cold',
   Timeout = 'timeout',
   Idle = 'idle',
+  /** No such session: neither the listing nor the session store knows the id. */
+  NotFound = 'not-found',
 }
 
 /** The `source.kind` carried by a relayed agent message. */

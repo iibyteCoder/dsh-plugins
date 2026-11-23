@@ -43,9 +43,11 @@ import {
 import { errorMessage, sessionHubError, sessionHubText, toErrorText } from '../shared/errors.js'
 import { callerCwdOf, callerIdOf } from '../shared/exec.js'
 import {
+  DEFAULT_LIST_OFFSET,
   MAX_LIST_LIMIT,
   MAX_RECENT_MESSAGES,
   MIN_LIST_LIMIT,
+  MIN_LIST_OFFSET,
   MIN_RECENT_MESSAGES,
 } from '../shared/limits.js'
 import type {
@@ -67,6 +69,20 @@ const SESSION_LIST_DESCRIPTION = [
 const SESSION_GET_DESCRIPTION = [
   'Show one DeepSeek Harness session: metadata, owner, status, and optionally the most recent user/assistant messages.',
 ].join(' ')
+
+/**
+ * Every accepted `status` value, in the order the schema advertises them.
+ *
+ * Built from the enum so the schema cannot drift from the executor's own
+ * vocabulary; the host validates against this list before the tool ever runs.
+ */
+const STATUS_FILTER_VALUES: readonly StatusFilter[] = [
+  StatusFilter.All,
+  StatusFilter.Running,
+  StatusFilter.Idle,
+  StatusFilter.Blank,
+  StatusFilter.Archived,
+]
 
 /** Build the read-only session tools bound to a host context and config. */
 export function createReadTools(ctx: HostContext, settings: ResolvedSettings): ToolDefinition[] {
@@ -101,19 +117,18 @@ function createSessionListTool(ctx: HostContext, settings: ResolvedSettings): To
         status: {
           type: 'string',
           description: 'Status filter. "all" disables status filtering.',
-          enum: [
-            SessionStatus.Running,
-            SessionStatus.Idle,
-            SessionStatus.Blank,
-            SessionStatus.Archived,
-            StatusFilter.All,
-          ],
+          enum: [...STATUS_FILTER_VALUES],
           default: policy.status,
         },
         limit: {
           type: 'integer',
           description: `Maximum number of rows to return (default ${policy.limit}, max ${MAX_LIST_LIMIT}).`,
           default: policy.limit,
+        },
+        offset: {
+          type: 'integer',
+          description: 'Number of rows to skip after filtering (default 0).',
+          default: DEFAULT_LIST_OFFSET,
         },
       },
       required: [],
@@ -187,6 +202,12 @@ async function executeSessionList(
   const ownerFilter = buildOwnerFilter(args.owner)
   const statusFilter = normalizeStatusFilter(args.status, policy.status)
   const limit = integerOption(args.limit, policy.limit, MIN_LIST_LIMIT, MAX_LIST_LIMIT)
+  const offset = integerOption(
+    args.offset,
+    DEFAULT_LIST_OFFSET,
+    MIN_LIST_OFFSET,
+    Number.MAX_SAFE_INTEGER,
+  )
 
   const callerId = callerIdOf(exec)
   const rules: VisibilityRules = {
@@ -230,7 +251,13 @@ async function executeSessionList(
     })
   }
 
-  return renderSessionList({ rows: views.slice(0, limit), total: views.length })
+  // Filter first, then page: `offset` is relative to the matching set, not to
+  // the host listing, so a filtered page is never short by accident.
+  return renderSessionList({
+    rows: views.slice(offset, offset + limit),
+    total: views.length,
+    offset,
+  })
 }
 
 async function executeSessionGet(

@@ -48,11 +48,16 @@ interface SessionQueryLookup {
   readonly observeSession: (sessionId: string, options?: Record<string, unknown>) => Promise<unknown>
 }
 
+interface SessionListLookup {
+  readonly list: () => Promise<unknown>
+}
+
 interface SendCtxOptions {
   readonly agent?: FakeAgentOverrides
   readonly agents?: AgentLookup
   readonly sessions?: SessionLookup
   readonly sessionQuery?: SessionQueryLookup
+  readonly sessionList?: SessionListLookup
   readonly workspaceRegistry?: { readonly archivedSessionIds: readonly unknown[] }
 }
 
@@ -90,6 +95,7 @@ function createCtx(options: SendCtxOptions = {}) {
         calls.resolveAgent.push(sessionId)
         return { agent }
       },
+      ...(options.sessionList === undefined ? {} : { list: options.sessionList.list }),
     },
     workspaceRegistry: options.workspaceRegistry ?? { archivedSessionIds: [] },
     agents: options.agents ?? { get: () => undefined },
@@ -594,12 +600,85 @@ describe('session_send / session_wake / session_wait', () => {
     assert.equal(text, '会话 target 已空闲')
   })
 
-  test('session_wait returns immediately for a cold session', async () => {
-    const { ctx } = createCtx({ agents: { get: () => undefined } })
+  test('session_wait returns immediately for a cold session that is listed', async () => {
+    const { ctx } = createCtx({
+      agents: { get: () => undefined },
+      sessionList: { list: async () => ({ items: [{ sessionId: 'target' }] }) },
+    })
 
     const text = await runWait({ session_id: 'target' }, ctx)
 
     assert.equal(text, '会话 target 空闲（未加载）')
+  })
+
+  test('session_wait reports SESSION_NOT_FOUND for a session no read can produce', async () => {
+    const { ctx } = createCtx({
+      agents: { get: () => undefined },
+      sessionList: { list: async () => ({ items: [] }) },
+      sessions: { get: () => undefined },
+      sessionQuery: {
+        observeSession: async () => {
+          throw new Error('session "does-not-exist" not found')
+        },
+      },
+    })
+
+    const text = await runWait({ session_id: 'does-not-exist' }, ctx)
+
+    assert.equal(
+      text,
+      'session-hub: SESSION_NOT_FOUND: session "does-not-exist" not found',
+    )
+  })
+
+  test('session_wait stays cold for a session missing from the listing but readable from the store', async () => {
+    const { ctx } = createCtx({
+      agents: { get: () => undefined },
+      sessionList: { list: async () => ({ items: [] }) },
+      sessions: {
+        get: (sessionId: string) =>
+          sessionId === 'target' ? { header: { id: 'target' }, snapshotEvents: () => [] } : undefined,
+      },
+    })
+
+    const text = await runWait({ session_id: 'target' }, ctx)
+
+    assert.equal(text, '会话 target 空闲（未加载）')
+  })
+
+  test('session_wait reports SESSION_NOT_FOUND through a cold session query read', async () => {
+    const { ctx } = createCtx({
+      agents: { get: () => undefined },
+      sessions: { get: () => undefined },
+      sessionQuery: {
+        observeSession: async () => {
+          throw new Error('not found')
+        },
+      },
+    })
+
+    const text = await runWait({ session_id: 'target' }, ctx)
+
+    assert.equal(text, 'session-hub: SESSION_NOT_FOUND: session "target" not found')
+  })
+
+  test('session_wait still waits on a live agent even when the listing lacks the session', async () => {
+    let idleWaited = 0
+    const { ctx } = createCtx({
+      agents: {
+        get: () => ({
+          whenIdle: async () => {
+            idleWaited += 1
+          },
+        }),
+      },
+      sessionList: { list: async () => ({ items: [] }) },
+    })
+
+    const text = await runWait({ session_id: 'target' }, ctx)
+
+    assert.equal(idleWaited, 1)
+    assert.equal(text, '会话 target 已空闲')
   })
 
   test('session_wait returns immediately for an archived session', async () => {

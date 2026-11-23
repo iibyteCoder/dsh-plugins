@@ -33,7 +33,9 @@ export function renderText(_args: unknown, value: unknown): ContentBlock[] {
 
 /** Render the `session_list` result. */
 export function renderSessionList(view: SessionListView): string {
-  if (view.total === 0) return '未找到匹配的会话。'
+  // An offset past the matching set is the same "nothing here" as an empty
+  // filter result: the caller asked for a page that does not exist.
+  if (view.total === 0 || view.rows.length === 0) return '未找到匹配的会话。'
 
   const rows = view.rows.map((row) => [
     row.id,
@@ -46,7 +48,27 @@ export function renderSessionList(view: SessionListView): string {
     formatTime(row.updatedAt),
   ])
   const table = formatTable([LIST_HEADER, ...rows])
-  return `${table}\n\n共 ${view.total} 个会话（显示 ${view.rows.length} 个）`
+  const shown = view.rows.length
+  const lines = [table, '', listFooter(view, shown)]
+  // The paging hint only appears once a page was actually skipped: the
+  // unpaged footer stays exactly as it always was.
+  const hidden = view.total - view.offset - shown
+  if (view.offset > 0 && hidden > 0) lines.push(`还有 ${hidden} 条未显示，增大 offset 继续`)
+  return lines.join('\n')
+}
+
+/**
+ * The `session_list` summary line.
+ *
+ * Without an offset the classic `共 N 个会话（显示 M 个）` line is kept; paging
+ * instead reports the 1-based window and the total match count, so the caller
+ * can tell which slice it got and how far the matching set still extends.
+ */
+function listFooter(view: SessionListView, shown: number): string {
+  if (view.offset === 0) return `共 ${view.total} 个会话（显示 ${shown} 个）`
+  const first = view.offset + 1
+  const last = view.offset + shown
+  return `共 ${view.total} 个会话（第 ${first}–${last} 条，共 ${view.total} 条匹配）`
 }
 
 /** Render the `session_search` result. */
@@ -127,6 +149,9 @@ export function renderWait(
 ): string {
   if (outcome === WaitOutcome.Archived) return `会话 ${sessionId} 已归档，不会运行`
   if (outcome === WaitOutcome.Cold) return `会话 ${sessionId} 空闲（未加载）`
+  if (outcome === WaitOutcome.NotFound) {
+    return sessionHubError(ErrorCode.SessionNotFound, `session "${sessionId}" not found`)
+  }
   if (outcome === WaitOutcome.Timeout) {
     return sessionHubError(
       ErrorCode.WaitTimeout,

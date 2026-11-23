@@ -197,7 +197,10 @@ export interface SessionDetail {
 /** Input of the list renderer. */
 export interface SessionListView {
   readonly rows: readonly SessionView[]
+  /** Number of sessions matching the filters, before pagination. */
   readonly total: number
+  /** Number of matching rows skipped before `rows`. */
+  readonly offset: number
 }
 
 /** One deduplicated session hit of `session_search`. */

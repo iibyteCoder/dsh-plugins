@@ -362,6 +362,79 @@ describe('session_list', () => {
     assert.equal(text, '未找到匹配的会话。')
   })
 
+  // --- pagination -----------------------------------------------------------
+
+  test('session_list pages through the matching set with limit and offset', async () => {
+    const first = await runList({ limit: 1, offset: 0 })
+    const second = await runList({ limit: 1, offset: 1 })
+    const third = await runList({ limit: 1, offset: 2 })
+
+    assert.match(first, /s1\s+Fix login bug/)
+    assert.doesNotMatch(first, /s2|s3/)
+    assert.match(second, /s2\s+Beta scratch/)
+    assert.doesNotMatch(second, /s1|s3/)
+    assert.match(third, /s3\s+Docs update/)
+    assert.doesNotMatch(third, /s1|s2/)
+  })
+
+  test('session_list reports the full match count next to a page', async () => {
+    const text = await runList({ limit: 2, offset: 1 })
+
+    assert.match(text, /s2\s+Beta scratch/)
+    assert.match(text, /s3\s+Docs update/)
+    assert.doesNotMatch(text, /s1/)
+    assert.match(text, /共 3 个会话（第 2–3 条，共 3 条匹配）$/)
+    assert.doesNotMatch(text, /还有 \d+ 条未显示/)
+  })
+
+  test('session_list keeps the plain footer without an offset', async () => {
+    const text = await runList({ limit: 1 })
+
+    assert.match(text, /s1\s+Fix login bug/)
+    assert.match(text, /共 3 个会话（显示 1 个）$/)
+    assert.doesNotMatch(text, /还有 \d+ 条未显示/)
+  })
+
+  test('session_list hints how many rows a page leaves behind', async () => {
+    const text = await runList({ limit: 1, offset: 1 })
+
+    assert.match(text, /共 3 个会话（第 2–2 条，共 3 条匹配）$/m)
+    assert.match(text, /^还有 1 条未显示，增大 offset 继续$/m)
+    // The hint is the closing line, right after the footer.
+    assert.ok(text.endsWith('共 3 个会话（第 2–2 条，共 3 条匹配）\n还有 1 条未显示，增大 offset 继续'))
+  })
+
+  test('session_list reports nothing when the offset is past the matching set', async () => {
+    assert.equal(await runList({ limit: 1, offset: 3 }), '未找到匹配的会话。')
+    assert.equal(await runList({ offset: 99 }), '未找到匹配的会话。')
+  })
+
+  test('session_list clamps a negative offset to zero', async () => {
+    const text = await runList({ limit: 1, offset: -5 })
+
+    assert.match(text, /s1\s+Fix login bug/)
+    assert.doesNotMatch(text, /s2|s3/)
+    assert.match(text, /共 3 个会话（显示 1 个）$/)
+  })
+
+  test('session_list falls back to the default offset for a non-numeric value', async () => {
+    for (const offset of ['abc', null, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const text = await runList({ limit: 1, offset })
+
+      assert.match(text, /s1\s+Fix login bug/, `offset ${String(offset)}`)
+      assert.match(text, /共 3 个会话（显示 1 个）$/, `offset ${String(offset)}`)
+    }
+  })
+
+  test('session_list pages a filtered set, not the raw listing', async () => {
+    const text = await runList({ workspace: 'Alpha Workspace', limit: 1, offset: 1 })
+
+    assert.match(text, /s3\s+Docs update/)
+    assert.doesNotMatch(text, /s1/)
+    assert.match(text, /共 2 个会话（第 2–2 条，共 2 条匹配）$/)
+    assert.doesNotMatch(text, /还有 \d+ 条未显示/)
+  })
+
   test('session_list returns an error text when sessionController is missing', async () => {
     const text = await runList({}, createCtx({ sessionController: undefined }))
 
