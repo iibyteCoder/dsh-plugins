@@ -151,7 +151,9 @@ describe('plugin entry', () => {
       readonly properties: Record<string, unknown>
     }
 
-    assert.deepEqual(parameters.required, [])
+    // `defineTool` omits the object root's `required` list when no property is
+    // required; an absent list and an empty one describe the same schema.
+    assert.equal(parameters.required, undefined)
     assert.equal('title' in parameters.properties, false)
     assert.equal('model' in parameters.properties, false)
     assert.equal('provider' in parameters.properties, false)

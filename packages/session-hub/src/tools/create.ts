@@ -5,10 +5,16 @@
  * Creating the session is the only step that can fail the call: every later
  * step reports its own failure on its own line. The change pipeline in
  * `domain/session-changes.ts` owns that rule, so `session_update` cannot report
- * the same change differently. The configured policy decides whether excluding
- * a title/model parameter from the schema also disables that change.
+ * the same change differently. The parameters are declared once as a
+ * `defineTool` property map, so the host compiles the JSON Schema from it and
+ * validates every call before the body runs; the configured policy decides
+ * which members exist, and therefore also which changes can be requested.
  */
-import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
+import {
+  defineTool,
+  type InferArgs,
+  type ToolDefinition,
+} from '@deepseek-ai/dsh-tools'
 
 import type { ResolvedSettings, ResolvedToolPolicy, WorkspacePolicy } from '../config/resolve.js'
 import { isCwdAllowed, matchesAllowList } from '../domain/visibility.js'
@@ -17,7 +23,7 @@ import { resolvePermissionSource, unknownPresetMessage } from '../domain/permiss
 import { applySessionChanges } from '../domain/session-changes.js'
 import type { PermissionChangeDecision } from '../domain/session-changes.js'
 import { wake } from '../domain/messaging.js'
-import { renderCreated, renderText } from '../format/renders.js'
+import { renderCreated } from '../format/renders.js'
 import { recordOwner } from '../host/owner-index.js'
 import {
   currentPresetOf,
@@ -33,24 +39,36 @@ import type {
   SessionCreateValue,
   WorkspaceSummary,
 } from '../host/contracts.js'
-import { asToolArgs, nonEmptyString, stringArg, textOrDash } from '../shared/args.js'
+import { nonEmptyString, textOrDash } from '../shared/args.js'
 import { ToolName } from '../shared/enums.js'
-import { errorMessage, sessionHubText, toErrorText } from '../shared/errors.js'
+import { errorMessage, sessionHubText } from '../shared/errors.js'
 import { callerCwdOf, callerIdOf } from '../shared/exec.js'
 import { cwdKey, normalizeCwd } from '../shared/paths.js'
 import type {
   CreatedSessionView,
   DeliveryResult,
   HostContext,
-  ToolArgs,
   ToolExecContext,
 } from '../shared/types.js'
+import {
+  coerceArguments,
+  textOutput,
+  withTolerantArguments,
+  type ConditionalStringParameter,
+  type StringParameter,
+} from './tool-definition.js'
 
 const SESSION_CREATE_DESCRIPTION = [
   'Create a new DeepSeek Harness session, optionally inside a workspace or at a specific cwd, and record the calling session as its owner.',
   'The initial task is delivered to the new session and starts it immediately.',
   'Returns the new session id.',
 ].join(' ')
+
+const REQUIRED_MESSAGE_DESCRIPTION =
+  'Initial task delivered to the new session; it starts the session immediately.'
+
+const OPTIONAL_MESSAGE_DESCRIPTION =
+  'Optional initial task; when present it starts the new session immediately.'
 
 const NOT_RECORDED = '未记录（ownership.record 已关闭）'
 
@@ -73,43 +91,68 @@ export type CreateTargetResolution =
   | { readonly ok: true; readonly target: CreateTarget }
   | { readonly ok: false; readonly error: string }
 
+/**
+ * The parameter contract of `session_create`.
+ *
+ * `title` and the model members only exist when the policy allows them, so they
+ * are declared optional: one map describes both schemas, and the builder below
+ * reflects the policy into the schema the host enforces.
+ */
+type SessionCreateParameterMap = {
+  readonly workspace: StringParameter
+  readonly cwd: StringParameter
+  readonly agent_preset: StringParameter
+  readonly message: ConditionalStringParameter
+  readonly permission_preset: StringParameter
+  readonly title?: StringParameter
+  readonly model?: StringParameter
+  readonly provider?: StringParameter
+  readonly reasoning_effort?: StringParameter
+}
+
+/** The arguments `session_create` accepts, as its declared schema types them. */
+type SessionCreateArguments = InferArgs<SessionCreateParameterMap>
+
+/** The model-selection members of `session_create`, present only with `allowModel`. */
+interface ModelParameterSet {
+  readonly model: StringParameter
+  readonly provider: StringParameter
+  readonly reasoning_effort: StringParameter
+}
+
 /** Build the `session_create` tool bound to a host context and config. */
 export function createSessionCreateTool(
   ctx: HostContext,
   settings: ResolvedSettings,
 ): ToolDefinition {
   const policy = settings.tools[ToolName.SessionCreate]
-  const properties = createProperties(policy)
+  const parameters = sessionCreateParameters(policy)
   const description =
     policy.task === 'optional'
       ? `${SESSION_CREATE_DESCRIPTION} The initial task is optional; when omitted the session is not started.`
       : SESSION_CREATE_DESCRIPTION
-
-  return {
+  const definition = defineTool({
     name: ToolName.SessionCreate,
     description,
-    parameters: {
-      type: 'object',
-      properties,
-      required: policy.task === 'required' ? ['message'] : [],
+    parameters,
+    output: textOutput(),
+    async execute(args, exec) {
+      return executeSessionCreate(ctx, settings, policy, args, exec)
     },
-    output: {
-      schema: { type: 'string' },
-      render: renderText,
-    },
-    async execute(rawArgs, exec) {
-      try {
-        return await executeSessionCreate(ctx, settings, policy, rawArgs, exec)
-      } catch (error) {
-        return toErrorText(error)
-      }
-    },
-  } satisfies ToolDefinition
+  })
+  return withTolerantArguments(definition, (rawArgs) => coerceArguments(parameters, rawArgs))
 }
 
-/** The parameter set allowed by `allowTitle` / `allowModel`. */
-function createProperties(policy: ResolvedToolPolicy): Record<string, unknown> {
-  const properties: Record<string, unknown> = {
+/**
+ * The parameter set allowed by `allowTitle` / `allowModel`.
+ *
+ * The optional members are spread in, so an argument the policy disables is
+ * absent from the schema the host enforces — and, because
+ * {@link coerceArguments} only decodes declared arguments, absent from what the
+ * body can see as well.
+ */
+function sessionCreateParameters(policy: ResolvedToolPolicy): SessionCreateParameterMap {
+  return {
     workspace: {
       type: 'string',
       description: 'Workspace id, title, or path. Mutually exclusive with cwd.',
@@ -122,60 +165,68 @@ function createProperties(policy: ResolvedToolPolicy): Record<string, unknown> {
       type: 'string',
       description: 'Agent preset passed to the host create request.',
     },
-    message: {
-      type: 'string',
-      description: policy.task === 'required'
-        ? 'Initial task delivered to the new session; it starts the session immediately.'
-        : 'Optional initial task; when present it starts the new session immediately.',
-    },
+    message: messageParameter(policy),
     permission_preset: {
       type: 'string',
       description: 'Permission preset for the new session (see the host /permission command). Defaults to inheriting the calling session\'s preset.',
     },
+    ...(policy.allowTitle
+      ? {
+          title: {
+            type: 'string',
+            description: 'Title to apply right after the session is created.',
+          },
+        }
+      : {}),
+    ...(policy.allowModel ? MODEL_PARAMETERS : {}),
   }
+}
 
-  if (policy.allowTitle) {
-    properties.title = {
-      type: 'string',
-      description: 'Title to apply right after the session is created.',
-    }
-  }
+/**
+ * The `message` argument: required, optional or absent per `policy.task`.
+ *
+ * `required: true` is what the host enforces and what makes a blank value
+ * materialize as `''`, so the body can report its own "message is required"
+ * text instead of the host's generic missing-property message.
+ */
+function messageParameter(policy: ResolvedToolPolicy): ConditionalStringParameter {
+  return policy.task === 'required'
+    ? { type: 'string', description: REQUIRED_MESSAGE_DESCRIPTION, required: true }
+    : { type: 'string', description: OPTIONAL_MESSAGE_DESCRIPTION }
+}
 
-  if (policy.allowModel) {
-    properties.model = {
-      type: 'string',
-      description: 'Model id to select after creation. Resolved against the model catalog when provider is omitted.',
-    }
-    properties.provider = {
-      type: 'string',
-      description: 'Provider id for model. Requires model.',
-    }
-    properties.reasoning_effort = {
-      type: 'string',
-      description: 'Reasoning effort for the selected model. Requires model.',
-    }
-  }
-
-  return properties
+/** The model-selection arguments of `session_create`. */
+const MODEL_PARAMETERS: ModelParameterSet = {
+  model: {
+    type: 'string',
+    description: 'Model id to select after creation. Resolved against the model catalog when provider is omitted.',
+  },
+  provider: {
+    type: 'string',
+    description: 'Provider id for model. Requires model.',
+  },
+  reasoning_effort: {
+    type: 'string',
+    description: 'Reasoning effort for the selected model. Requires model.',
+  },
 }
 
 async function executeSessionCreate(
   ctx: HostContext,
   settings: ResolvedSettings,
   policy: ResolvedToolPolicy,
-  rawArgs: unknown,
+  args: SessionCreateArguments,
   exec: ToolExecContext,
 ): Promise<string> {
-  const args = asToolArgs(rawArgs)
   const controller = requireController(ctx)
 
-  const message = stringArg(args, 'message')
+  const message = args.message ?? ''
   if (policy.task === 'required' && message === '') {
     return sessionHubText('message is required')
   }
 
-  const workspaceArg = stringArg(args, 'workspace')
-  const cwdArg = stringArg(args, 'cwd')
+  const workspaceArg = args.workspace ?? ''
+  const cwdArg = args.cwd ?? ''
   if (workspaceArg !== '' && cwdArg !== '') {
     return sessionHubText('workspace and cwd are mutually exclusive')
   }
@@ -206,7 +257,7 @@ async function executeSessionCreate(
     request.cwd = target.cwd
   }
 
-  const agentPreset = stringArg(args, 'agent_preset')
+  const agentPreset = args.agent_preset ?? ''
   if (agentPreset !== '') request.agentPreset = agentPreset
 
   let created: SessionCreateValue | undefined
@@ -228,7 +279,7 @@ async function executeSessionCreate(
   // preset — and applied by the shared pipeline, which reports each outcome on
   // its own line. The session already exists, so a failed change must never turn
   // the create result into a failure.
-  const title = policy.allowTitle ? stringArg(args, 'title') : ''
+  const title = policy.allowTitle ? (args.title ?? '') : ''
   const model = policy.allowModel ? await resolveModelSelection(controller, args) : null
   const permission = await decideCreatePermission(ctx, settings, args, exec, controller)
   const changes = await applySessionChanges(
@@ -270,11 +321,11 @@ async function executeSessionCreate(
 async function decideCreatePermission(
   ctx: HostContext,
   settings: ResolvedSettings,
-  args: ToolArgs,
+  args: SessionCreateArguments,
   exec: ToolExecContext,
   controller: SessionController,
 ): Promise<PermissionChangeDecision> {
-  const explicitPreset = stringArg(args, 'permission_preset')
+  const explicitPreset = args.permission_preset ?? ''
   const catalog = readPermissionCatalog(ctx)
 
   // A name the host does not advertise is reported without asking the host:

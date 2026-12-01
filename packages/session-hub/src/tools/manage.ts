@@ -6,8 +6,17 @@
  * `targets`, `confirm` and (where it applies) `allowSelf`. The tools never
  * throw: every failure is rendered as `session-hub: ...` text so a misbehaving
  * call cannot take down the agent.
+ *
+ * The parameters are declared once as a `defineTool` property map, so the host
+ * compiles the JSON Schema from it and validates every call before the body
+ * runs. `confirm` is part of that map only when the resolved policy can demand
+ * it.
  */
-import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
+import {
+  defineTool,
+  type InferArgs,
+  type ToolDefinition,
+} from '@deepseek-ai/dsh-tools'
 
 import type { ResolvedSettings, ResolvedToolPolicy } from '../config/resolve.js'
 import { authorizeTarget } from '../domain/authorization.js'
@@ -18,7 +27,6 @@ import { planWorkspaceMove } from '../domain/workspace-move.js'
 import {
   renderClosed,
   renderOpened,
-  renderText,
   renderUpdated,
 } from '../format/renders.js'
 import type { SessionController } from '../host/contracts.js'
@@ -35,17 +43,25 @@ import {
   membershipOf,
 } from '../host/workspace-membership.js'
 import { workspaceName } from '../host/workspace-lookup.js'
-import { asToolArgs, stringArg } from '../shared/args.js'
+import { asToolArgs } from '../shared/args.js'
 import { ErrorCode, PermissionSource, ToolName, WorkspaceMoveKind } from '../shared/enums.js'
-import { errorMessage, sessionHubError, sessionHubText, toErrorText } from '../shared/errors.js'
+import { errorMessage, sessionHubError, sessionHubText } from '../shared/errors.js'
 import { callerIdOf } from '../shared/exec.js'
 import type {
   HostContext,
-  ToolArgs,
   ToolExecContext,
   UpdatedSessionView,
   WorkspaceChangeView,
 } from '../shared/types.js'
+import {
+  coerceArguments,
+  textOutput,
+  withConfirm,
+  withTolerantArguments,
+  type BooleanParameter,
+  type RequiredStringParameter,
+  type StringParameter,
+} from './tool-definition.js'
 
 const SESSION_UPDATE_DESCRIPTION =
   'Update an existing DeepSeek Harness session: rename it, select its model, switch its permission preset and/or move it between workspace groups.'
@@ -59,6 +75,36 @@ const SESSION_OPEN_DESCRIPTION = [
   'Restore a previously closed (archived) DeepSeek Harness session. It is idempotent.',
 ].join(' ')
 
+/**
+ * The parameter contract of `session_update`.
+ *
+ * `confirm` exists only when the policy can demand it, so the declared map is
+ * one type with an optional member; the builder below omits the argument from
+ * the schema entirely for `confirm: never`.
+ */
+type SessionUpdateParameterMap = {
+  readonly session_id: RequiredStringParameter
+  readonly title: StringParameter
+  readonly model: StringParameter
+  readonly provider: StringParameter
+  readonly reasoning_effort: StringParameter
+  readonly permission_preset: StringParameter
+  readonly workspace: StringParameter
+  readonly confirm?: BooleanParameter
+}
+
+/** The arguments `session_update` accepts, as its declared schema types them. */
+type SessionUpdateArguments = InferArgs<SessionUpdateParameterMap>
+
+/** The parameter contract of `session_close` and `session_open`. */
+type SessionTargetParameterMap = {
+  readonly session_id: RequiredStringParameter
+  readonly confirm?: BooleanParameter
+}
+
+/** The arguments `session_close` and `session_open` accept. */
+type SessionTargetArguments = InferArgs<SessionTargetParameterMap>
+
 /** Build the mutating session tools bound to a host context and config. */
 export function createManageTools(ctx: HostContext, settings: ResolvedSettings): ToolDefinition[] {
   return [
@@ -69,10 +115,32 @@ export function createManageTools(ctx: HostContext, settings: ResolvedSettings):
 }
 
 function createSessionUpdateTool(ctx: HostContext, policy: ResolvedToolPolicy): ToolDefinition {
-  const properties: Record<string, unknown> = {
+  const parameters = sessionUpdateParameters(policy)
+  const definition = defineTool({
+    name: ToolName.SessionUpdate,
+    description: withConfirmHint(SESSION_UPDATE_DESCRIPTION, policy.confirm),
+    parameters,
+    output: textOutput(),
+    async execute(args, exec) {
+      return executeSessionUpdate(ctx, args, exec, policy)
+    },
+  })
+  return withTolerantArguments(definition, (rawArgs) => readUpdateArguments(parameters, rawArgs))
+}
+
+/**
+ * The parameter set of `session_update`.
+ *
+ * `workspace` deliberately has no `enum`: the empty string is the request to
+ * leave every group, which only the tool body can tell apart from "not
+ * provided".
+ */
+function sessionUpdateParameters(policy: ResolvedToolPolicy): SessionUpdateParameterMap {
+  const parameters: SessionUpdateParameterMap = {
     session_id: {
       type: 'string',
       description: 'Session id to update.',
+      required: true,
     },
     title: {
       type: 'string',
@@ -100,106 +168,74 @@ function createSessionUpdateTool(ctx: HostContext, policy: ResolvedToolPolicy): 
         'Workspace id, title, or path to move the session into; the workspace path must equal the session cwd. An empty string moves it out of every workspace group.',
     },
   }
-  addConfirmProperty(properties, policy.confirm, 'update')
+  return withConfirm(parameters, policy.confirm, 'update')
+}
 
-  return {
-    name: ToolName.SessionUpdate,
-    description: withConfirmHint(SESSION_UPDATE_DESCRIPTION, policy.confirm),
-    parameters: {
-      type: 'object',
-      properties,
-      required: ['session_id'],
-    },
-    output: {
-      schema: { type: 'string' },
-      render: renderText,
-    },
-    async execute(rawArgs, exec) {
-      try {
-        return await executeSessionUpdate(ctx, rawArgs, exec, policy)
-      } catch (error) {
-        return toErrorText(error)
-      }
-    },
-  } satisfies ToolDefinition
+/**
+ * Decode the arguments of `session_update`.
+ *
+ * The shared decoder reads a blank string as "not provided", but for
+ * `workspace` the blank string is a request of its own — it moves the session
+ * out of every group — so that one argument is read from the raw call again
+ * after decoding. Every other member keeps the shared tolerance.
+ */
+function readUpdateArguments(
+  parameters: SessionUpdateParameterMap,
+  rawArgs: unknown,
+): SessionUpdateArguments {
+  const decoded = coerceArguments(parameters, rawArgs)
+  const workspace = rawWorkspaceArgument(rawArgs)
+  return workspace === '' ? { ...decoded, workspace } : decoded
+}
+
+/** The raw `workspace` argument, trimmed; `undefined` when the call passed no string. */
+function rawWorkspaceArgument(rawArgs: unknown): string | undefined {
+  const value = asToolArgs(rawArgs).workspace
+  return typeof value === 'string' ? value.trim() : undefined
 }
 
 function createSessionCloseTool(ctx: HostContext, policy: ResolvedToolPolicy): ToolDefinition {
-  const properties: Record<string, unknown> = {
-    session_id: {
-      type: 'string',
-      description: 'Session id to close.',
-    },
-  }
-  addConfirmProperty(properties, policy.confirm, 'close')
-
-  return {
+  const parameters = sessionTargetParameters(policy, 'close', 'Session id to close.')
+  const definition = defineTool({
     name: ToolName.SessionClose,
     description: withConfirmHint(SESSION_CLOSE_DESCRIPTION, policy.confirm),
-    parameters: {
-      type: 'object',
-      properties,
-      required: ['session_id'],
+    parameters,
+    output: textOutput(),
+    async execute(args, exec) {
+      return executeSessionClose(ctx, args, exec, policy)
     },
-    output: {
-      schema: { type: 'string' },
-      render: renderText,
-    },
-    async execute(rawArgs, exec) {
-      try {
-        return await executeSessionClose(ctx, rawArgs, exec, policy)
-      } catch (error) {
-        return toErrorText(error)
-      }
-    },
-  } satisfies ToolDefinition
+  })
+  return withTolerantArguments(definition, (rawArgs) => coerceArguments(parameters, rawArgs))
 }
 
 function createSessionOpenTool(ctx: HostContext, policy: ResolvedToolPolicy): ToolDefinition {
-  const properties: Record<string, unknown> = {
-    session_id: {
-      type: 'string',
-      description: 'Session id to restore from the archive.',
-    },
-  }
-  addConfirmProperty(properties, policy.confirm, 'open')
-
-  return {
+  const parameters = sessionTargetParameters(
+    policy,
+    'open',
+    'Session id to restore from the archive.',
+  )
+  const definition = defineTool({
     name: ToolName.SessionOpen,
     description: withConfirmHint(SESSION_OPEN_DESCRIPTION, policy.confirm),
-    parameters: {
-      type: 'object',
-      properties,
-      required: ['session_id'],
+    parameters,
+    output: textOutput(),
+    async execute(args, exec) {
+      return executeSessionOpen(ctx, args, exec, policy)
     },
-    output: {
-      schema: { type: 'string' },
-      render: renderText,
-    },
-    async execute(rawArgs, exec) {
-      try {
-        return await executeSessionOpen(ctx, rawArgs, exec, policy)
-      } catch (error) {
-        return toErrorText(error)
-      }
-    },
-  } satisfies ToolDefinition
+  })
+  return withTolerantArguments(definition, (rawArgs) => coerceArguments(parameters, rawArgs))
 }
 
-/** `confirm` only exists in the schema when it can actually be required. */
-function addConfirmProperty(
-  properties: Record<string, unknown>,
-  confirm: ResolvedToolPolicy['confirm'],
+/** The one-target parameter set shared by `session_close` and `session_open`. */
+function sessionTargetParameters(
+  policy: ResolvedToolPolicy,
   verb: string,
-): void {
-  if (confirm === 'never') return
-  properties.confirm = {
-    type: 'boolean',
-    description:
-      confirm === 'always'
-        ? `Must be true to ${verb} any session.`
-        : `Must be true to ${verb} a session the caller did not create.`,
+  description: string,
+): SessionTargetParameterMap {
+  const parameters: SessionTargetParameterMap = {
+    session_id: { type: 'string', description, required: true },
   }
+  return withConfirm(parameters, policy.confirm, verb)
 }
 
 function withConfirmHint(base: string, confirm: ResolvedToolPolicy['confirm']): string {
@@ -215,22 +251,21 @@ function withConfirmHint(base: string, confirm: ResolvedToolPolicy['confirm']): 
 
 async function executeSessionUpdate(
   ctx: HostContext,
-  rawArgs: unknown,
+  args: SessionUpdateArguments,
   exec: ToolExecContext,
   policy: ResolvedToolPolicy,
 ): Promise<string> {
-  const args = asToolArgs(rawArgs)
   const controller = requireController(ctx)
 
-  const sessionId = stringArg(args, 'session_id')
+  const sessionId = args.session_id
   if (sessionId === '') return sessionHubText('session_id is required')
 
-  const denial = await authorize(sessionId, args, exec, policy, 'update')
+  const denial = await authorize(sessionId, args.confirm, exec, policy, 'update')
   if (denial !== null) return denial
 
-  const title = stringArg(args, 'title')
-  const preset = stringArg(args, 'permission_preset')
-  const workspaceRequest = workspaceRequestOf(args)
+  const title = args.title ?? ''
+  const preset = args.permission_preset ?? ''
+  const workspaceRequest = args.workspace
   const wantsPermission = preset !== ''
   const wantsModel = hasModelRequest(args)
   const wantsWorkspace = workspaceRequest !== undefined
@@ -346,17 +381,16 @@ async function applyWorkspaceMove(
 
 async function executeSessionClose(
   ctx: HostContext,
-  rawArgs: unknown,
+  args: SessionTargetArguments,
   exec: ToolExecContext,
   policy: ResolvedToolPolicy,
 ): Promise<string> {
-  const args = asToolArgs(rawArgs)
-  const sessionId = stringArg(args, 'session_id')
+  const sessionId = args.session_id
   if (sessionId === '') return sessionHubText('session_id is required')
 
   // Self-close is decided by `allowSelf` (false by default) before any
   // confirmation check: `confirm: true` is not an escape hatch for it.
-  const denial = await authorize(sessionId, args, exec, policy, 'close')
+  const denial = await authorize(sessionId, args.confirm, exec, policy, 'close')
   if (denial !== null) return denial
 
   const workspaceController = requireWorkspaceController(ctx)
@@ -371,16 +405,15 @@ async function executeSessionClose(
 
 async function executeSessionOpen(
   ctx: HostContext,
-  rawArgs: unknown,
+  args: SessionTargetArguments,
   exec: ToolExecContext,
   policy: ResolvedToolPolicy,
 ): Promise<string> {
-  const args = asToolArgs(rawArgs)
-  const sessionId = stringArg(args, 'session_id')
+  const sessionId = args.session_id
   if (sessionId === '') return sessionHubText('session_id is required')
 
   // Opening is harmless and `allowSelf` is not part of its documented policy.
-  const denial = await authorize(sessionId, args, exec, policy, 'open')
+  const denial = await authorize(sessionId, args.confirm, exec, policy, 'open')
   if (denial !== null) return denial
 
   const workspaceController = requireWorkspaceController(ctx)
@@ -396,7 +429,7 @@ async function executeSessionOpen(
 /** Run the shared target authorization; `null` means "allowed". */
 async function authorize(
   sessionId: string,
-  args: ToolArgs,
+  confirmGiven: boolean | undefined,
   exec: ToolExecContext,
   policy: ResolvedToolPolicy,
   verb: 'update' | 'close' | 'open',
@@ -408,23 +441,11 @@ async function authorize(
     targets: policy.targets,
     confirm: policy.confirm,
     allowSelf,
-    confirmGiven: args.confirm,
+    confirmGiven,
     selfError:
       verb === 'close'
         ? sessionHubError(ErrorCode.SelfCloseForbidden, 'a session cannot close itself')
         : sessionHubError(ErrorCode.SelfTarget, `a session cannot ${verb} itself`),
   })
   return 'error' in result ? result.error : null
-}
-
-/**
- * The `workspace` argument, or `undefined` when the caller did not pass a string.
- *
- * Unlike every other string argument here, `''` is meaningful: it is the
- * explicit "leave every workspace group" request, so an absent value and an
- * empty one must stay distinguishable.
- */
-function workspaceRequestOf(args: ToolArgs): string | undefined {
-  const value = args.workspace
-  return typeof value === 'string' ? value.trim() : undefined
 }

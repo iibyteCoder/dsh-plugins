@@ -7,21 +7,19 @@
  * the plugin's owner index and the tool's own resolved policy before any host
  * action.
  *
- * `session_wait` is declared as a `defineTool` property map, so the host
- * compiles its JSON Schema and validates every call before the body runs;
- * `session_send` and `session_wake` still carry their hand-written schema until
- * the mutating tools are migrated.
+ * Every tool is declared as a `defineTool` property map, so the host compiles
+ * the JSON Schema from it and validates every call before the body runs.
+ * `confirm` is part of that map only when the resolved policy can demand it.
  */
 import { defineTool, type InferArgs, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 
 import type { ResolvedSettings, ResolvedToolPolicy } from '../config/resolve.js'
 import { authorizeTarget } from '../domain/authorization.js'
 import { clampTimeout, deliver, waitForIdle, wake } from '../domain/messaging.js'
-import { renderText, renderWait } from '../format/renders.js'
+import { renderWait } from '../format/renders.js'
 import { readArchivedIds } from '../host/workspace-lookup.js'
-import { asToolArgs, stringArg } from '../shared/args.js'
 import { ErrorCode, ToolName } from '../shared/enums.js'
-import { sessionHubError, sessionHubText, toErrorText } from '../shared/errors.js'
+import { sessionHubError, sessionHubText } from '../shared/errors.js'
 import { callerIdOf } from '../shared/exec.js'
 import { MIN_TIMEOUT_MS } from '../shared/limits.js'
 import type {
@@ -30,7 +28,14 @@ import type {
   HostContext,
   ToolExecContext,
 } from '../shared/types.js'
-import { coerceArguments, textOutput, withTolerantArguments } from './tool-definition.js'
+import {
+  coerceArguments,
+  textOutput,
+  withConfirm,
+  withTolerantArguments,
+  type BooleanParameter,
+  type RequiredStringParameter,
+} from './tool-definition.js'
 
 const SESSION_SEND_DESCRIPTION = [
   'Deliver a message to another DeepSeek Harness session without waking it.',
@@ -63,49 +68,64 @@ export function createSendTools(ctx: HostContext, settings: ResolvedSettings): T
 }
 
 function createSessionSendTool(ctx: HostContext, policy: ResolvedToolPolicy): ToolDefinition {
-  return {
+  const parameters = messageParameters(policy, 'send to')
+  const definition = defineTool({
     name: ToolName.SessionSend,
     description: messageDescription(SESSION_SEND_DESCRIPTION, policy),
-    parameters: {
-      type: 'object',
-      properties: messageProperties(policy, 'send to'),
-      required: ['session_id', 'message'],
+    parameters,
+    output: textOutput(),
+    async execute(args, exec) {
+      return executeSessionSend(ctx, args, exec, policy)
     },
-    output: {
-      schema: { type: 'string' },
-      render: renderText,
-    },
-    async execute(rawArgs, exec) {
-      try {
-        return await executeSessionSend(ctx, rawArgs, exec, policy)
-      } catch (error) {
-        return toErrorText(error)
-      }
-    },
-  } satisfies ToolDefinition
+  })
+  return withTolerantArguments(definition, (rawArgs) => coerceArguments(parameters, rawArgs))
 }
 
 function createSessionWakeTool(ctx: HostContext, policy: ResolvedToolPolicy): ToolDefinition {
-  return {
+  const parameters = messageParameters(policy, 'wake')
+  const definition = defineTool({
     name: ToolName.SessionWake,
     description: messageDescription(SESSION_WAKE_DESCRIPTION, policy),
-    parameters: {
-      type: 'object',
-      properties: messageProperties(policy, 'wake'),
-      required: ['session_id', 'message'],
+    parameters,
+    output: textOutput(),
+    async execute(args, exec) {
+      return executeSessionWake(ctx, args, exec, policy)
     },
-    output: {
-      schema: { type: 'string' },
-      render: renderText,
+  })
+  return withTolerantArguments(definition, (rawArgs) => coerceArguments(parameters, rawArgs))
+}
+
+/**
+ * The parameter contract of `session_send` and `session_wake`.
+ *
+ * `confirm` exists only when the policy can demand it, so the declared map is
+ * one type with an optional member and the builder below omits the argument
+ * from the schema entirely for `confirm: never`.
+ */
+type MessageParameterMap = {
+  readonly session_id: RequiredStringParameter
+  readonly message: RequiredStringParameter
+  readonly confirm?: BooleanParameter
+}
+
+/** The arguments `session_send` and `session_wake` accept. */
+type MessageArguments = InferArgs<MessageParameterMap>
+
+/** The parameter set shared by send and wake, with the verb its `confirm` text names. */
+function messageParameters(policy: ResolvedToolPolicy, verb: string): MessageParameterMap {
+  const parameters: MessageParameterMap = {
+    session_id: {
+      type: 'string',
+      description: 'Session id to target.',
+      required: true,
     },
-    async execute(rawArgs, exec) {
-      try {
-        return await executeSessionWake(ctx, rawArgs, exec, policy)
-      } catch (error) {
-        return toErrorText(error)
-      }
+    message: {
+      type: 'string',
+      description: 'Message text to deliver.',
+      required: true,
     },
-  } satisfies ToolDefinition
+  }
+  return withConfirm(parameters, policy.confirm, verb)
 }
 
 /**
@@ -174,33 +194,6 @@ function createSessionWaitTool(ctx: HostContext, policy: ResolvedToolPolicy): To
   return withTolerantArguments(definition, (rawArgs) => coerceArguments(parameters, rawArgs))
 }
 
-/** The shared parameter set of send and wake. */
-function messageProperties(
-  policy: ResolvedToolPolicy,
-  verb: string,
-): Record<string, unknown> {
-  const properties: Record<string, unknown> = {
-    session_id: {
-      type: 'string',
-      description: 'Session id to target.',
-    },
-    message: {
-      type: 'string',
-      description: 'Message text to deliver.',
-    },
-  }
-  if (policy.confirm !== 'never') {
-    properties.confirm = {
-      type: 'boolean',
-      description:
-        policy.confirm === 'always'
-          ? `Must be true to ${verb} any session.`
-          : `Must be true to ${verb} a session the caller did not create.`,
-    }
-  }
-  return properties
-}
-
 /** Append the policy-dependent guidance to a static description. */
 function messageDescription(base: string, policy: ResolvedToolPolicy): string {
   const parts = [base]
@@ -216,15 +209,13 @@ function messageDescription(base: string, policy: ResolvedToolPolicy): string {
 
 async function executeSessionSend(
   ctx: HostContext,
-  rawArgs: unknown,
+  args: MessageArguments,
   exec: ToolExecContext,
   policy: ResolvedToolPolicy,
 ): Promise<string> {
-  const args = asToolArgs(rawArgs)
-
-  const sessionId = stringArg(args, 'session_id')
+  const sessionId = args.session_id
   if (sessionId === '') return sessionHubText('session_id is required')
-  const message = stringArg(args, 'message')
+  const message = args.message
   if (message === '') return sessionHubText('message is required')
 
   const target = await authorizedTarget(ctx, sessionId, args.confirm, exec, policy, policy.allowSelf, true)
@@ -241,15 +232,13 @@ async function executeSessionSend(
 
 async function executeSessionWake(
   ctx: HostContext,
-  rawArgs: unknown,
+  args: MessageArguments,
   exec: ToolExecContext,
   policy: ResolvedToolPolicy,
 ): Promise<string> {
-  const args = asToolArgs(rawArgs)
-
-  const sessionId = stringArg(args, 'session_id')
+  const sessionId = args.session_id
   if (sessionId === '') return sessionHubText('session_id is required')
-  const message = stringArg(args, 'message')
+  const message = args.message
   if (message === '') return sessionHubText('message is required')
 
   const target = await authorizedTarget(ctx, sessionId, args.confirm, exec, policy, policy.allowSelf, true)

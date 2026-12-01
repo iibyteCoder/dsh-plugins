@@ -3,13 +3,18 @@
  *
  * `defineTool` takes a per-property schema DSL, compiles it to the JSON Schema
  * the host enforces, and validates the arguments before `execute` runs. That
- * leaves three things every tool would otherwise spell again, so they are
+ * leaves a few things every tool would otherwise spell again, so they are
  * stated once here:
  *
  * - {@link textOutput} — the one output projection (a tool result is a string);
+ * - {@link StringParameter} and its variants — the declared value type of one
+ *   argument, so a property map says what an argument means and not how a JSON
+ *   Schema node is spelled;
  * - {@link optionsHint} — the description suffix of a closed value set, derived
  *   from the set itself so a value cannot be advertised in one place and
  *   accepted in another;
+ * - {@link withConfirm} — the `confirm` argument, which only exists when the
+ *   resolved policy can actually demand it;
  * - {@link coerceArguments} / {@link withTolerantArguments} — the plugin's
  *   historical argument contract, which the JSON Schema subset cannot express:
  *   a malformed scalar reads as "not provided" instead of failing the call.
@@ -27,6 +32,7 @@ import type {
 } from '@deepseek-ai/dsh-tools'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 
+import type { ConfirmPolicy } from '../config/resolve.js'
 import { renderText } from '../format/renders.js'
 import { asToolArgs, nonEmptyString } from '../shared/args.js'
 import { toErrorText } from '../shared/errors.js'
@@ -55,6 +61,61 @@ export function textOutput(): ToolTextOutput {
  */
 export function optionsHint(values: readonly string[]): string {
   return `One of: ${values.join(', ')}.`
+}
+
+/**
+ * One string argument of a declared property map.
+ *
+ * The value type of an argument is the same in every tool, so naming it once
+ * keeps a property map about meaning (`description`) instead of JSON Schema
+ * spelling, and gives `defineTool` the literal type it infers arguments from.
+ */
+export interface StringParameter {
+  readonly type: 'string'
+  readonly description: string
+}
+
+/** A {@link StringParameter} the host rejects the call without. */
+export interface RequiredStringParameter extends StringParameter {
+  readonly required: true
+}
+
+/** A {@link StringParameter} whose requiredness the resolved policy decides. */
+export interface ConditionalStringParameter extends StringParameter {
+  /** Present only when the policy makes this argument required. */
+  readonly required?: true
+}
+
+/** One boolean argument of a declared property map. */
+export interface BooleanParameter {
+  readonly type: 'boolean'
+  readonly description: string
+}
+
+/**
+ * Add the `confirm` argument to a declared property map.
+ *
+ * `confirm` only exists in the schema when the policy can actually demand it, so
+ * a tool with `confirm: never` neither advertises nor accepts a confirmation it
+ * would ignore. The wording of every verb comes from {@link confirmText}.
+ */
+export function withConfirm<M extends { readonly confirm?: BooleanParameter }>(
+  parameters: M,
+  confirm: ConfirmPolicy,
+  verb: string,
+): M {
+  if (confirm === 'never') return parameters
+  return {
+    ...parameters,
+    confirm: { type: 'boolean', description: confirmText(confirm, verb) },
+  }
+}
+
+/** The `confirm` guidance of one verb, as the resolved policy decides it. */
+export function confirmText(confirm: ConfirmPolicy, verb: string): string {
+  return confirm === 'always'
+    ? `Must be true to ${verb} any session.`
+    : `Must be true to ${verb} a session the caller did not create.`
 }
 
 /** Read one tool's raw arguments into the values its schema declares. */

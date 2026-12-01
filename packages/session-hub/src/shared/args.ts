@@ -5,15 +5,13 @@
  * turns them into strings, numbers and records. They never throw on a
  * malformed value, matching the plugin's textual-failure policy.
  *
- * The read-only tools no longer read their arguments through here: they declare
- * them with `defineTool` and decode them once in
+ * No tool reads its arguments through here any more: every tool declares them
+ * with `defineTool` and decodes them once in
  * `tools/tool-definition.ts#coerceArguments`, which is also where the argument
  * tolerance now lives. What stays is used elsewhere: `asToolArgs` and
  * `nonEmptyString` back that decoder and the domain/host narrowing,
  * `nonEmptyString` is the shared "trimmed text or `''`" rule, and
  * `integerOption` / `textOrDash` are the tool-layer clamp and display helpers.
- * `stringArg` is now the reader of the six mutating tools alone and can go with
- * their migration.
  */
 import type { ToolArgs } from './types.js'
 
@@ -25,11 +23,6 @@ export function asToolArgs(value: unknown): ToolArgs {
 /** A trimmed string, or `''` for any non-string/blank value. */
 export function nonEmptyString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
-}
-
-/** Read one trimmed string argument. */
-export function stringArg(args: ToolArgs, key: string): string {
-  return nonEmptyString(args[key])
 }
 
 /**
