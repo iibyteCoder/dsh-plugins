@@ -1,9 +1,10 @@
 /**
- * Every numeric bound used by the plugin.
+ * Every numeric bound and default used by the plugin.
  *
  * Keeping the numbers here means pagination, truncation and timeout rules are
  * stated once and cannot drift between a schema description, a clamp and a
- * renderer.
+ * renderer: `config/schema.ts` derives its `min`/`max`/`default` values from
+ * these constants, and the tool layer clamps against the same ones.
  */
 
 /** Default number of `session_list` rows. */
@@ -21,6 +22,9 @@ export const DEFAULT_LIST_OFFSET = 0
 /** Smallest accepted `session_list` offset. */
 export const MIN_LIST_OFFSET = 0
 
+/** Default number of `session_get` recent messages. */
+export const DEFAULT_RECENT_MESSAGES = 10
+
 /** Smallest accepted `session_get.include_recent`. */
 export const MIN_RECENT_MESSAGES = 0
 
@@ -30,7 +34,12 @@ export const MAX_RECENT_MESSAGES = 50
 /** Longest single recent-message excerpt rendered by `session_get`. */
 export const MAX_RECENT_MESSAGE_CHARS = 500
 
-/** Default assistant reply length of `session_wait`. */
+/**
+ * Default number of assistant reply characters kept by `session_wait`.
+ *
+ * It is also the default of the configurable cap `session_wait.replyMaxChars`,
+ * so an unconfigured tool truncates exactly like the renderer's own default.
+ */
 export const MAX_REPLY_CHARS = 2000
 
 /** Smallest accepted `session_wait.replyMaxChars`. */
