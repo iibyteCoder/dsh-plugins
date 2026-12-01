@@ -25,7 +25,9 @@ dsh-plugins/
 │       ├── tsconfig.build.json  # 构建配置：src/ → lib/
 │       ├── package.json
 │       └── README.md            # 插件详细文档
-├── package.json                 # 根脚本：build / check / test
+├── scripts/
+│   └── check-host-contracts.mjs # 宿主契约漂移检查（只读比对 app.asar 里的宿主源码）
+├── package.json                 # 根脚本：build / check / check:contracts / test
 ├── pnpm-workspace.yaml
 ├── LICENSE
 └── README.md
@@ -49,6 +51,30 @@ pnpm test      # tsx --test，运行全部 182 个测试
 根脚本通过 `pnpm -r --if-present` 递归执行各包的同名脚本，也可以在单个包目录内执行。测试使用伪造的宿主 context，不依赖真实 DSH 进程。
 
 CI 在 `ubuntu-latest` 上使用 Node 20 与 22，依次执行 `pnpm install --frozen-lockfile`、`pnpm check`、`pnpm build`、`pnpm test`。
+
+## 宿主契约漂移检查
+
+`packages/session-hub` 不 import 宿主运行时包，只在 [`src/host/contracts.ts`](./packages/session-hub/src/host/contracts.ts) 里手写声明「我只用到哪些宿主方法」。`tsc` 只能保证插件内部自洽，测试又全部跑在伪造的 `ctx` 上，**两者都发现不了宿主签名漂移**。
+
+`scripts/check-host-contracts.mjs` 直接读取本机安装的 `app.asar`（宿主把每个包的 `src/*.ts` 也一起打包了），把契约里声明的方法和字段逐条与真实源码比对。
+
+**什么时候跑**：每次升级 DSH 之后、每次发布插件之前。
+
+```bash
+pnpm check:contracts                # 用默认的本机安装路径
+pnpm check:contracts --asar <path>  # 非默认安装路径；也可以设 DSH_ASAR 环境变量
+```
+
+**输出怎么读**：
+
+- 表格逐条给出 契约方法 / 期望签名 / 宿主签名 / 结果 / 宿主源码位置。
+- `BREAKING`：方法不存在或参数个数不匹配——**必须修**，否则下次真实调用就会失败。
+- `DRIFT`：字段名、同步/异步语义或取值集合变了——**需要确认**，先对照宿主源码再决定改契约还是改调用点。
+- 退出码：全部 `OK` 为 0；出现 `BREAKING`/`DRIFT` 为 1；读不到宿主安装（路径错误、asar 损坏）为 2。
+
+附加选项：`--json` 输出机器可读结果；`--dump <dir>` 把提取到的宿主源码另存一份，便于人工复核。
+
+**为什么需要它**：手写契约 + 假 ctx 测试是一个自证循环。S31 的人工核查就发现 5 处不一致，其中 `modelSelection` 投影的线上字段是 `next`，契约却按内部 state 名读 `pending`——线上恒为 `undefined`，会话列表和详情里静默显示 `-`，既不抛错也不被任何测试覆盖。这类错误只能对着宿主真实源码发现。
 
 ## 安装
 

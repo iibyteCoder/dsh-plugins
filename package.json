@@ -15,6 +15,7 @@
   "scripts": {
     "build": "pnpm -r --if-present build",
     "check": "pnpm -r --if-present check",
+    "check:contracts": "node scripts/check-host-contracts.mjs",
     "test": "pnpm -r --if-present test"
   }
 }
