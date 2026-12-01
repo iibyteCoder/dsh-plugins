@@ -157,6 +157,35 @@ export function matchesWorkspace(workspace: WorkspaceSummary, needle: string): b
   return key !== '' && cwdKey(workspace.path) === key
 }
 
+/**
+ * The name a result uses for a workspace: its title, else its path.
+ *
+ * A title is what a caller recognizes, but the registry record makes it
+ * optional; the path is the durable field next to it, so it is the honest
+ * fallback and keeps a result from printing an empty name.
+ */
+export function workspaceName(workspace: WorkspaceSummary): string {
+  const title = workspace.title
+  if (typeof title === 'string' && title.trim() !== '') return title
+  const candidate = workspace.path
+  return typeof candidate === 'string' ? candidate : ''
+}
+
+/**
+ * Whether two summaries describe the same workspace.
+ *
+ * The registry id is the identity the host itself uses. A summary that carries
+ * no id can only be matched by its path — the other durable field — so the
+ * comparison degrades instead of reporting a false "different workspace".
+ */
+export function sameWorkspace(left: WorkspaceSummary, right: WorkspaceSummary): boolean {
+  if (typeof left.id === 'string' && left.id !== '') {
+    return typeof right.id === 'string' && left.id === right.id
+  }
+  const key = cwdKey(left.path)
+  return key !== '' && key === cwdKey(right.path)
+}
+
 /** Resolve a workspace argument against the current registry. */
 export async function findWorkspace(
   ctx: HostContext,

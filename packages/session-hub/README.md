@@ -162,7 +162,7 @@ DeepSeek Harness（DSH）的跨会话工具插件：查看、创建、管理会�
 | `session_list` | `workspace`（id/标题/路径）、`cwd`、`title_contains`、`owner`（`self`/`any`/会话 id，默认 `any`）、`status`（枚举，默认取配置）、`limit`（默认取配置，最大 200）、`offset`（默认 0，跳过多少条） | 否 | 不需要 |
 | `session_get` | `session_id`（必填）、`include_recent`（默认取配置，0–50） | 否 | 不需要 |
 | `session_create` | `message`（默认必填）、`workspace` 或 `cwd`（互斥）、`title`、`agent_preset`、`model`、`provider`、`reasoning_effort`、`permission_preset`（默认继承调用方） | 是（创建即启动） | 不需要 |
-| `session_update` | `session_id`（必填）、`title`、`model`、`provider`、`reasoning_effort`、`permission_preset`、`confirm`（按策略出现） | 否 | `never` |
+| `session_update` | `session_id`（必填）、`title`、`model`、`provider`、`reasoning_effort`、`permission_preset`、`workspace`（id/标题/路径；`''` 表示移出所有分组）、`confirm`（按策略出现） | 否 | `never` |
 | `session_close` | `session_id`（必填）、`confirm`（按策略出现） | 停止活动（归档） | `never` |
 | `session_open` | `session_id`（必填）、`confirm`（按策略出现） | 否（仅恢复归档） | `never` |
 | `session_send` | `session_id`、`message`（均必填）、`confirm`（按策略出现） | 否（inject） | `never` |
@@ -185,6 +185,7 @@ DeepSeek Harness（DSH）的跨会话工具插件：查看、创建、管理会�
 - 权限预设来自宿主的 `permissions` 投影：wire 层只暴露 `{ currentValue }`，所以 `session_list` 的 PERMISSION 列（位置在 MODEL 之后、OWNER 之前）与 `session_get` 的 `- permission:` 都只显示该预设名，读不到时为 `-`。冷会话也能从列表行读到，不需要加载 agent。
 - `session_create` 的权限变更发生在 rename / 选模型之后、投递初始任务之前：新会话不会在“非预期权限”下跑第一轮。`permission_preset` 指定的名字不在宿主目录中时，创建照常成功，只是该行渲染为 `- permission: 失败（unknown preset "<name>"；可选项: ...）`，且不执行任何权限变更。
 - `session_update` 的权限变更与 title / model 互不干扰，各占一行；`permission_preset` 未知时直接返回 `session-hub: unknown preset ...`，不执行其它变更（不 rename、不选模型）。
+- `session_update` 的 `workspace` 调整的是会话被哪些工作区**登记**（`sessionIds`），不是会话目录：宿主 `attachSession` 硬校验会话 cwd 必须等于工作区 `path`，而 cwd 是会话身份字段，所以跨目录“移动”不存在。传工作区 id / 大小写不敏感标题 / 归一化路径时，会先把会话从其它分组 `detachSession`，再向目标 `attachSession`；已在目标分组时幂等（不重复 attach），返回 `- workspace: beta（无变化）`。传空字符串 `''` 表示移出所有分组（`- workspace: 已移出分组`），本来就不在任何分组时返回 `- workspace: 本来就不在分组中（无变化）`。工作区不存在、或 cwd 与工作区 `path` 不等时返回 `- workspace: 失败（...）`，错误文本同时给出两侧路径，且不会先 detach 再失败。该行与 title / model / permission 各占一行、互不影响。
 - `/permission` 命令或 `permissionPresets` 服务未挂载的 profile 里，创建仍成功、更新仍返回其它变更结果，权限行渲染为 `- permission: 失败（the host offers no /permission command）`。
 - 会话状态只有一条判定规则：`archived` > `running` > `blank` > `idle`；列表里找不到该会话时才回落到 live agent 状态，仍无信息则是 `unknown`。`session_list` 与 `session_get` 共用该规则，所以同一会话在两处的状态必然一致——`blank`（创建后从未运行）不会因为该会话已有已加载的 agent 而变成 `idle`，归档也优先于 `running`。
 - `session_list` 的 `owner: self` 表示“调用方创建的会话”：既包括所有权索引里 `ownerSessionId` 为调用方的会话，也包括 `parentSessionId`（或 `parentSession`）为调用方的 subagent 子会话；`any` 是默认值，不做所有者过滤。传入另一个会话 id 时同样匹配“它记录的”和“以它为父会话的”会话。OWNER 列只显示所有权索引里的记录（没有则 `-`），不会因为父会话回落而把 subagent 子会话显示成 `self`——显示与过滤是两个口径，`session_get` 的 `- owner:` 也因此保持一致。
@@ -300,7 +301,8 @@ dsh plugin --profile <name> add link:D:\myprojects\projects\dsh-plugins\packages
 - **所有权覆盖不完整**：只记录本插件 `session_create` 创建的会话；插件启用前存在的会话在 `targets: owned` / `confirm: non-owned` 下永远视为“所有权未知”。
 - **索引会累积且无跨进程锁**：已删除会话的记录不会自动清理；多个 DSH 进程写同一 `DSH_HOME` 时可能互相覆盖。
 - **输出为纯文本且截断**：列表每页最多 200 行，用 `offset` 翻页；`session_get` 最近消息最多 50 条、每条 500 字符；`session_wait` 回复由 `replyMaxChars` 控制；`session_search` 片段最多 200 字符，且没有结构化输出字段。
-- **依赖宿主服务**：某些 profile 可能不提供 `sessionController`、`workspaceController`、`sessions` 或 `sessionQuery`，相关工具会返回服务不可用的错误文本；`session_get` / `session_wait` 的会话读取需要 `sessions` 或 `sessionQuery` 至少有一个可用。
+- **跨目录移动会话不存在**：宿主 `attachSession` 要求会话 cwd 与工作区 `path` 严格相等，cwd 又是会话身份字段、创建后不可改；`session_update` 的 `workspace` 只能调整会话被哪个工作区分组登记（例如纠正过期登记、把会话移出分组），不能把它搬到另一个目录。
+- **依赖宿主服务**：某些 profile 可能不提供 `sessionController`、`workspaceController`、`sessionQuery`、`sessions` 或 `workspaceRegistry`，相关工具会返回服务不可用的错误文本；`session_get` / `session_wait` 的会话读取需要 `sessions` 或 `sessionQuery` 至少有一个可用，`session_update` 的 `workspace` 需要 `workspaceRegistry` 提供带 `attachSession` / `detachSession` 的工作区实体。
 - **`steer` 会影响正在运行的回合**：消息插入目标下一步，可能改变其当前任务走向；需要排队语义时配置 `whenRunning: queue`。
 - **没有发送预算**：不限制消息条数、频率或目标数量，需要节制时由调用方自行控制。
 - **`confirm` 不是安全边界**：它只用于防止误操作，不能阻止有意操作。
@@ -315,7 +317,7 @@ dsh plugin --profile <name> add link:D:\myprojects\projects\dsh-plugins\packages
 | `followup_task` | `session_wake` | 空闲目标 `followup` 开启新回合；运行中默认 `steer`，可配置为排队。 |
 | `wait_agent` | `session_wait` | 等待目标空闲（默认/上限 120s，夹紧 1s–600s），取回最新 assistant 回复。 |
 | （列表 / 查看） | `session_list` / `session_get` | 定位会话 id、查看元数据与最近消息。 |
-| （无直接对应） | `session_search` / `session_close` / `session_open` / `session_update` | 内容搜索、归档管理、标题与模型修改。 |
+| （无直接对应） | `session_search` / `session_close` / `session_open` / `session_update` | 内容搜索、归档管理、标题、模型、权限预设与工作区分组调整。 |
 
 ## 许可证
 

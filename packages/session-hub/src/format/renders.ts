@@ -6,6 +6,7 @@
  */
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 
+import { WorkspaceMoveKind } from '../domain/workspace-move.js'
 import { ErrorCode, PermissionSource, SessionEventKind, WaitOutcome } from '../shared/enums.js'
 import { sessionHubError } from '../shared/errors.js'
 import { MAX_RECENT_MESSAGE_CHARS, MAX_REPLY_CHARS, SEARCH_SNIPPET_CHARS } from '../shared/limits.js'
@@ -20,6 +21,7 @@ import type {
   SessionMessageView,
   TitleChangeView,
   UpdatedSessionView,
+  WorkspaceChangeView,
 } from '../shared/types.js'
 import { formatTable, formatTime, truncateText } from './text.js'
 
@@ -223,6 +225,7 @@ export function renderUpdated(view: UpdatedSessionView): string {
   appendTitle(lines, view.title)
   appendModel(lines, view.model, (error) => `失败（${error}）`)
   appendPermission(lines, view.permission, false)
+  appendWorkspace(lines, view.workspace)
   return lines.join('\n')
 }
 
@@ -269,6 +272,45 @@ function appendPermission(
   }
   const label = explainSource ? PERMISSION_SOURCE_LABELS[outcome.source] : ''
   lines.push(label === '' ? `- permission: ${outcome.preset}` : `- permission: ${outcome.preset}（${label}）`)
+}
+
+/** How `session_update` describes a workspace-membership result. */
+const WORKSPACE_LEFT_ALL = '已移出分组'
+const WORKSPACE_UNGROUPED = '本来就不在分组中'
+const WORKSPACE_UNCHANGED = '（无变化）'
+const WORKSPACE_LEFT_JOINER = '、'
+
+/**
+ * The workspace line of an update result.
+ *
+ * The four shapes are the four possible answers: moved into a group (naming the
+ * groups it left), already there, moved out of every group, and refused. A move
+ * always names the destination, so a "which group is it in now?" question is
+ * answered by the same line that reports the change.
+ */
+function appendWorkspace(lines: string[], change: WorkspaceChangeView | undefined): void {
+  if (change === undefined) return
+  if ('error' in change) {
+    lines.push(`- workspace: 失败（${change.error}）`)
+    return
+  }
+
+  switch (change.kind) {
+    case WorkspaceMoveKind.Attach: {
+      const moved =
+        change.left.length === 0 ? '' : `（已移出 ${change.left.join(WORKSPACE_LEFT_JOINER)}）`
+      lines.push(`- workspace: ${change.workspace}${moved}`)
+      return
+    }
+    case WorkspaceMoveKind.Detach:
+      lines.push(`- workspace: ${WORKSPACE_LEFT_ALL}`)
+      return
+    case WorkspaceMoveKind.Noop: {
+      const current = change.workspace === '' ? WORKSPACE_UNGROUPED : change.workspace
+      lines.push(`- workspace: ${current}${WORKSPACE_UNCHANGED}`)
+      return
+    }
+  }
 }
 
 function displayValue(value: unknown): string {

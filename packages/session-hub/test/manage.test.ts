@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import path from 'node:path'
 import { after, beforeEach, describe, test } from 'node:test'
 
 import { ownerIndexPath, recordOwner } from '../src/host/owner-index.js'
+import type { WorkspaceEntityContract, WorkspaceSummary } from '../src/host/contracts.js'
 import { createManageTools } from '../src/tools/manage.js'
 import type { HostContext } from '../src/shared/types.js'
 import {
@@ -17,6 +19,11 @@ import { assertSupportedSchema } from './helpers/schema-guard.js'
 import { createSettings } from './helpers/settings.js'
 
 const callerId = 'caller'
+
+/** Three workspace directories: one the session leaves, one it joins, one it must not. */
+const alphaDir = path.resolve('/fixtures/alpha')
+const betaDir = path.resolve('/fixtures/beta')
+const gammaDir = path.resolve('/fixtures/gamma')
 
 /** The old "non-owned confirm policy" behaviour, now expressed as a confirm policy. */
 const OWNED_POLICY = { confirm: 'non-owned' } as const
@@ -56,6 +63,16 @@ interface ManageCalls {
   unarchiveSession: unknown[]
   /** One recorded `/permission <preset>` execution. */
   execute: ExecuteCall[]
+  /** One recorded workspace attach, by workspace id. */
+  attach: WorkspaceCall[]
+  /** One recorded workspace detach, by workspace id. */
+  detach: WorkspaceCall[]
+}
+
+/** One recorded workspace membership mutation. */
+interface WorkspaceCall {
+  readonly workspace: string
+  readonly sessionId: string
 }
 
 /** One `/permission <preset>` execution as the fake command service saw it. */
@@ -87,8 +104,48 @@ interface ManageCtxOptions {
   readonly commandResult?: unknown
   /** Services to leave out, to model a profile that does not compose them. */
   readonly without?: readonly string[]
+  /** Workspace entities the fake registry lists, in registry order. */
+  readonly workspaces?: readonly WorkspaceSummary[]
+  /** The cwd the fake session listing reports; defaults to the group the session joins. */
+  readonly sessionCwd?: string
 }
 
+/**
+ * Build one fake workspace entity: a durable record plus the two membership
+ * verbs, both recorded and applied to the record's session list.
+ */
+function createWorkspaceEntity(
+  record: WorkspaceSummary,
+  calls: ManageCalls,
+): WorkspaceEntityContract {
+  const id = String(record.id)
+  const sessionIds = [...((record.sessionIds as readonly string[] | undefined) ?? [])]
+  return {
+    id,
+    title: record.title,
+    path: record.path,
+    get sessionIds() {
+      return sessionIds
+    },
+    attachSession: async (sessionId: string) => {
+      calls.attach.push({ workspace: id, sessionId })
+      if (!sessionIds.includes(sessionId)) sessionIds.unshift(sessionId)
+    },
+    detachSession: async (sessionId: string) => {
+      calls.detach.push({ workspace: id, sessionId })
+      const index = sessionIds.indexOf(sessionId)
+      if (index !== -1) sessionIds.splice(index, 1)
+    },
+  }
+}
+
+/**
+ * Build a manage context.
+ *
+ * `target` is the session every workspace test updates; the listing reports its
+ * cwd because the host path rule compares that cwd with a workspace path. The
+ * registry lists real entities, since only entities carry the membership verbs.
+ */
 function createCtx(options: ManageCtxOptions = {}) {
   const calls: ManageCalls = {
     rename: [],
@@ -97,9 +154,18 @@ function createCtx(options: ManageCtxOptions = {}) {
     archiveSession: [],
     unarchiveSession: [],
     execute: [],
+    attach: [],
+    detach: [],
   }
+  const sessionCwd = options.sessionCwd ?? betaDir
+  const workspaces = (options.workspaces ?? []).map((record) =>
+    createWorkspaceEntity(record, calls),
+  )
   const services = {
     sessionController: {
+      list: async (): Promise<unknown> => ({
+        items: [{ sessionId: 'target', cwd: sessionCwd }],
+      }),
       rename: async (request: unknown): Promise<unknown> => {
         calls.rename.push(request)
         return {}
@@ -127,6 +193,7 @@ function createCtx(options: ManageCtxOptions = {}) {
         return {}
       },
     },
+    workspaceRegistry: { list: () => workspaces },
     permissionPresets: { catalog: () => permissionCatalog },
     commands: {
       execute: async (
@@ -510,6 +577,153 @@ describe('session_update / close / open', () => {
       text,
       ['已更新会话 target', '- permission: 失败（session "target" has no live agent to run a command against）'].join('\n'),
     )
+  })
+
+  // --- session_update workspace ---------------------------------------------
+
+  /** The workspace the session leaves behind in the move tests. */
+  const alpha: WorkspaceSummary = { id: 'ws-alpha', title: 'alpha', path: alphaDir, sessionIds: ['target'] }
+  /** The workspace that owns the session cwd, so the host would accept the attach. */
+  const beta: WorkspaceSummary = { id: 'ws-beta', title: 'beta', path: betaDir, sessionIds: [] }
+  /** A workspace with another path: the host rejects an attach to it. */
+  const gamma: WorkspaceSummary = { id: 'ws-gamma', title: 'gamma', path: gammaDir, sessionIds: [] }
+
+  test('session_update moves a session into another workspace group', async () => {
+    await recordOwner('target', callerId)
+    const { ctx, calls } = createCtx({ workspaces: [alpha, beta] })
+
+    const text = await run('session_update', { session_id: 'target', workspace: 'beta' }, ctx)
+
+    assert.deepEqual(calls.attach, [{ workspace: 'ws-beta', sessionId: 'target' }])
+    assert.deepEqual(calls.detach, [{ workspace: 'ws-alpha', sessionId: 'target' }])
+    assert.equal(
+      text,
+      ['已更新会话 target', '- workspace: beta（已移出 alpha）'].join('\n'),
+    )
+  })
+
+  test('session_update reports a workspace the session already belongs to as unchanged', async () => {
+    await recordOwner('target', callerId)
+    const { ctx, calls } = createCtx({
+      workspaces: [{ ...alpha, sessionIds: [] }, { ...beta, sessionIds: ['target'] }],
+    })
+
+    const text = await run('session_update', { session_id: 'target', workspace: 'ws-beta' }, ctx)
+
+    assert.deepEqual(calls.attach, [])
+    assert.deepEqual(calls.detach, [])
+    assert.equal(text, ['已更新会话 target', '- workspace: beta（无变化）'].join('\n'))
+  })
+
+  test('session_update moves a session out of every workspace group', async () => {
+    await recordOwner('target', callerId)
+    const { ctx, calls } = createCtx({ workspaces: [alpha, beta] })
+
+    const text = await run('session_update', { session_id: 'target', workspace: '' }, ctx)
+
+    assert.deepEqual(calls.detach, [{ workspace: 'ws-alpha', sessionId: 'target' }])
+    assert.deepEqual(calls.attach, [])
+    assert.equal(text, ['已更新会话 target', '- workspace: 已移出分组'].join('\n'))
+  })
+
+  test('session_update reports an ungrouped session leaving the groups as unchanged', async () => {
+    await recordOwner('target', callerId)
+    // Neither workspace registers 'target', so there is nothing to leave.
+    const { ctx, calls } = createCtx({ workspaces: [beta, gamma] })
+
+    const text = await run('session_update', { session_id: 'target', workspace: '' }, ctx)
+
+    assert.deepEqual(calls.detach, [])
+    assert.deepEqual(calls.attach, [])
+    assert.equal(
+      text,
+      ['已更新会话 target', '- workspace: 本来就不在分组中（无变化）'].join('\n'),
+    )
+  })
+
+  test('session_update refuses an unknown workspace without touching any group', async () => {
+    await recordOwner('target', callerId)
+    const { ctx, calls } = createCtx({ workspaces: [alpha, beta] })
+
+    const text = await run('session_update', { session_id: 'target', workspace: 'nope' }, ctx)
+
+    assert.deepEqual(calls.attach, [])
+    assert.deepEqual(calls.detach, [])
+    assert.equal(
+      text,
+      ['已更新会话 target', '- workspace: 失败（session-hub: workspace "nope" not found）'].join('\n'),
+    )
+  })
+
+  test('session_update refuses a workspace whose path is not the session cwd', async () => {
+    await recordOwner('target', callerId)
+    const { ctx, calls } = createCtx({ workspaces: [alpha, gamma], sessionCwd: alphaDir })
+
+    const text = await run('session_update', { session_id: 'target', workspace: 'gamma' }, ctx)
+
+    assert.deepEqual(calls.attach, [])
+    assert.deepEqual(calls.detach, [])
+    assert.ok(text.includes(gammaDir), `result must name the workspace path: ${text}`)
+    assert.ok(text.includes(alphaDir), `result must name the session cwd: ${text}`)
+    assert.match(text, /- workspace: 失败（session-hub: workspace path "/)
+  })
+
+  test('session_update refuses a workspace when the profile has no registry', async () => {
+    await recordOwner('target', callerId)
+    const { ctx, calls } = createCtx({ without: ['workspaceRegistry'] })
+
+    const text = await run('session_update', { session_id: 'target', workspace: 'beta' }, ctx)
+
+    assert.deepEqual(calls.attach, [])
+    assert.deepEqual(calls.detach, [])
+    assert.equal(
+      text,
+      ['已更新会话 target', '- workspace: 失败（session-hub: workspace "beta" not found）'].join('\n'),
+    )
+  })
+
+  test('session_update reports an attach failure without dropping the detach', async () => {
+    await recordOwner('target', callerId)
+    const { ctx, calls } = createCtx({ workspaces: [alpha, beta] })
+    ctx.workspaceRegistry.list()[1]!.attachSession = async () => {
+      throw new Error('attach denied')
+    }
+
+    const text = await run('session_update', { session_id: 'target', workspace: 'beta' }, ctx)
+
+    assert.deepEqual(calls.detach, [{ workspace: 'ws-alpha', sessionId: 'target' }])
+    assert.equal(
+      text,
+      ['已更新会话 target', '- workspace: 失败（attach denied）'].join('\n'),
+    )
+  })
+
+  test('session_update applies a rename and a workspace move together', async () => {
+    await recordOwner('target', callerId)
+    const { ctx, calls } = createCtx({ workspaces: [alpha, beta] })
+
+    const text = await run(
+      'session_update',
+      { session_id: 'target', title: 'Renamed', workspace: 'beta' },
+      ctx,
+    )
+
+    assert.deepEqual(calls.rename, [{ sessionId: 'target', title: 'Renamed' }])
+    assert.deepEqual(calls.attach, [{ workspace: 'ws-beta', sessionId: 'target' }])
+    assert.deepEqual(calls.detach, [{ workspace: 'ws-alpha', sessionId: 'target' }])
+    assert.equal(
+      text,
+      ['已更新会话 target', '- title: Renamed', '- workspace: beta（已移出 alpha）'].join('\n'),
+    )
+  })
+
+  test('session_update treats a workspace argument as a change on its own', async () => {
+    await recordOwner('target', callerId)
+    const { ctx } = createCtx({ workspaces: [alpha, beta] })
+
+    const text = await run('session_update', { session_id: 'target', workspace: '' }, ctx)
+
+    assert.notEqual(text, 'session-hub: nothing to update')
   })
 
   // --- session_close --------------------------------------------------------

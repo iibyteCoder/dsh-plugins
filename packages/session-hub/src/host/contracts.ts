@@ -174,6 +174,31 @@ export interface WorkspaceRegistry {
   readonly archivedSessionIds?: readonly unknown[]
 }
 
+/**
+ * One durable workspace, plus the two verbs that own its session list.
+ *
+ * The host registry's `list()` returns these entities themselves; the read-only
+ * {@link WorkspaceSummary} projection is the same record, so an entity also
+ * satisfies a summary. Only a membership change needs the methods, and the host
+ * validates the session's stored cwd against the workspace path inside
+ * `attachSession`: a session can join a workspace only when both are equal.
+ */
+export interface WorkspaceEntityContract extends WorkspaceSummary {
+  attachSession(sessionId: string): Promise<void>
+  detachSession(sessionId: string): Promise<void>
+}
+
+/**
+ * The workspace registry as a membership change reads it.
+ *
+ * Unlike the projection above, the host's `list()` is synchronous: it returns
+ * the in-memory entity cache, so a membership change can resolve the current
+ * groups without a host round trip.
+ */
+export interface WorkspaceEntityRegistry {
+  list(): readonly WorkspaceEntityContract[]
+}
+
 export interface ArchiveSessionRequest {
   readonly sessionId: string
   readonly stopActivity: boolean

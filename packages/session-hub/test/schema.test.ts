@@ -146,6 +146,19 @@ describe('tool schemas', () => {
     }
   })
 
+  test('session_update declares an optional workspace argument', () => {
+    const workspace = parametersOf(toolByName('session_update')).properties.workspace
+
+    assert.ok(workspace !== undefined, 'session_update must declare workspace')
+    assert.equal(workspace.type, 'string')
+    // The empty string is meaningful (leave every group), so it cannot be
+    // expressed by omitting the argument.
+    assert.equal('enum' in workspace, false)
+    assert.match(String(workspace.description), /workspace/i)
+    assert.match(String(workspace.description), /empty string/i)
+    assert.deepEqual(parametersOf(toolByName('session_update')).required, ['session_id'])
+  })
+
   test('session_create reflects the optional-task and title/model policies', () => {
     const parameters = parametersOf(toolByName('session_create', 'hardened'))
 

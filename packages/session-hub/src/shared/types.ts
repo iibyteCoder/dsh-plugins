@@ -7,6 +7,7 @@
  */
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { WhenRunningPolicy } from '../config/resolve.js'
+import type { WorkspaceMoveKind } from '../domain/workspace-move.js'
 import type {
   MessageKind,
   PermissionSource,
@@ -302,6 +303,29 @@ export interface ModelChangeView {
   readonly error?: string
 }
 
+/**
+ * A performed (or unnecessary) workspace-membership change of `session_update`.
+ *
+ * `left` is what makes the result readable: a session that moved between groups
+ * otherwise looks like one that was already there, because both name the same
+ * destination.
+ */
+export interface WorkspaceChangeSuccess {
+  /** What the request did: attach, detach, or leave the groups unchanged. */
+  readonly kind: WorkspaceMoveKind
+  /** Name of the workspace the session belongs to now; `''` when it left every group. */
+  readonly workspace: string
+  /** Names of the workspaces the session left, in registry order. */
+  readonly left: readonly string[]
+}
+
+/** A workspace-membership request the plugin refused or the host rejected. */
+export interface WorkspaceChangeFailure {
+  readonly error: string
+}
+
+export type WorkspaceChangeView = WorkspaceChangeSuccess | WorkspaceChangeFailure
+
 /** Input of the `session_create` renderer. */
 export interface CreatedSessionView {
   readonly sessionId: string
@@ -323,6 +347,8 @@ export interface UpdatedSessionView {
   readonly model?: ModelChangeView
   /** Absent when the caller did not ask for a permission change. */
   readonly permission?: PermissionOutcome
+  /** Absent when the caller did not ask for a workspace change. */
+  readonly workspace?: WorkspaceChangeView
 }
 
 /** Successful authorization of a send/wake target. */

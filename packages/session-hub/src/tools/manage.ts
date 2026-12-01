@@ -13,6 +13,7 @@ import type { ResolvedSettings, ResolvedToolPolicy } from '../config/resolve.js'
 import { authorizeTarget } from '../domain/authorization.js'
 import { resolveModelSelection } from '../domain/model-selection.js'
 import { permissionOutcome, unknownPresetMessage } from '../domain/permission.js'
+import { planWorkspaceMove, WorkspaceMoveKind } from '../domain/workspace-move.js'
 import {
   renderClosed,
   renderModelSelection,
@@ -20,8 +21,18 @@ import {
   renderText,
   renderUpdated,
 } from '../format/renders.js'
+import type { SessionController } from '../host/contracts.js'
 import { applyPermissionPreset, isKnownPreset, readPermissionCatalog } from '../host/permission.js'
+import { findSessionItem, sessionCwd, workspaceName } from '../host/session-access.js'
 import { requireController, requireWorkspaceController } from '../host/services.js'
+import {
+  attachTo,
+  detachFrom,
+  findMembership,
+  findMemberships,
+  memberWorkspacesOf,
+  membershipOf,
+} from '../host/workspace-membership.js'
 import { asToolArgs, stringArg } from '../shared/args.js'
 import { ErrorCode, PermissionSource, ToolName } from '../shared/enums.js'
 import { errorMessage, sessionHubError, sessionHubText, toErrorText } from '../shared/errors.js'
@@ -34,10 +45,11 @@ import type {
   ToolArgs,
   ToolExecContext,
   UpdatedSessionView,
+  WorkspaceChangeView,
 } from '../shared/types.js'
 
 const SESSION_UPDATE_DESCRIPTION =
-  'Update an existing DeepSeek Harness session: rename it, select its model and/or switch its permission preset.'
+  'Update an existing DeepSeek Harness session: rename it, select its model, switch its permission preset and/or move it between workspace groups.'
 
 const SESSION_CLOSE_DESCRIPTION = [
   'Close a DeepSeek Harness session by archiving it and stopping its activity.',
@@ -82,6 +94,11 @@ function createSessionUpdateTool(ctx: HostContext, policy: ResolvedToolPolicy): 
     permission_preset: {
       type: 'string',
       description: 'Permission preset to switch the session to (see the host /permission command).',
+    },
+    workspace: {
+      type: 'string',
+      description:
+        'Workspace id, title, or path to move the session into; the workspace path must equal the session cwd. An empty string moves it out of every workspace group.',
     },
   }
   addConfirmProperty(properties, policy.confirm, 'update')
@@ -214,9 +231,13 @@ async function executeSessionUpdate(
 
   const title = stringArg(args, 'title')
   const preset = stringArg(args, 'permission_preset')
+  const workspaceRequest = workspaceRequestOf(args)
   const wantsPermission = preset !== ''
   const wantsModel = hasModelRequest(args)
-  if (title === '' && !wantsModel && !wantsPermission) return sessionHubText('nothing to update')
+  const wantsWorkspace = workspaceRequest !== undefined
+  if (title === '' && !wantsModel && !wantsPermission && !wantsWorkspace) {
+    return sessionHubText('nothing to update')
+  }
 
   // A permission preset is validated before anything is applied: an unknown
   // name must not leave a rename or a model change behind it.
@@ -271,13 +292,75 @@ async function executeSessionUpdate(
     permission = permissionOutcome({ source: PermissionSource.Explicit, preset }, applied)
   }
 
+  // Workspace membership is applied last and owns no early exit: its plan is
+  // computed before any host call, so a rejected request changes nothing and
+  // still reports alongside the changes above.
+  let workspace: WorkspaceChangeView | undefined
+  if (workspaceRequest !== undefined) {
+    workspace = await applyWorkspaceMove(ctx, sessionId, workspaceRequest, controller, exec.signal)
+  }
+
   const view: UpdatedSessionView = {
     sessionId,
     ...(titleChange === undefined ? {} : { title: titleChange }),
     ...(modelChange === undefined ? {} : { model: modelChange }),
     ...(permission === undefined ? {} : { permission }),
+    ...(workspace === undefined ? {} : { workspace }),
   }
   return renderUpdated(view)
+}
+
+/**
+ * Apply the `workspace` argument: detach from the groups the session leaves,
+ * then attach it to the target group.
+ *
+ * A failure is reported, never thrown: the other changes of the same call have
+ * already been applied. The rules decide the whole plan before the first host
+ * call, so a refused request leaves the session in exactly the groups it was in.
+ */
+async function applyWorkspaceMove(
+  ctx: HostContext,
+  sessionId: string,
+  requested: string,
+  controller: SessionController,
+  signal: AbortSignal | undefined,
+): Promise<WorkspaceChangeView> {
+  try {
+    const memberships = findMemberships(ctx)
+    const members = memberWorkspacesOf(memberships, sessionId)
+    const target = requested === '' ? undefined : findMembership(memberships, requested)
+    const item = await findSessionItem(controller, sessionId)
+
+    const outcome = planWorkspaceMove({
+      requested,
+      target: target?.workspace ?? null,
+      members: members.map((membership) => membership.workspace),
+      sessionCwd: item === undefined ? '' : sessionCwd(item),
+    })
+    if ('error' in outcome) return { error: outcome.error }
+
+    for (const left of outcome.detachFrom) {
+      const membership = membershipOf(memberships, left)
+      if (membership === undefined) continue
+      await detachFrom(membership, sessionId, signal)
+    }
+    // `planWorkspaceMove` only returns `Attach` with a resolved target, so the
+    // entity this call attaches through is the one the plan was built from.
+    if (outcome.kind === WorkspaceMoveKind.Attach && target !== undefined) {
+      await attachTo(target, sessionId, signal)
+    }
+
+    return {
+      kind: outcome.kind,
+      workspace: outcome.target === undefined ? '' : workspaceName(outcome.target),
+      left:
+        outcome.kind === WorkspaceMoveKind.Detach
+          ? []
+          : outcome.detachFrom.map((leftWorkspace) => workspaceName(leftWorkspace)),
+    }
+  } catch (error) {
+    return { error: errorMessage(error) }
+  }
 }
 
 async function executeSessionClose(
@@ -360,4 +443,16 @@ function hasModelRequest(args: ToolArgs): boolean {
     stringArg(args, 'provider') !== '' ||
     stringArg(args, 'reasoning_effort') !== ''
   )
+}
+
+/**
+ * The `workspace` argument, or `undefined` when the caller did not pass a string.
+ *
+ * Unlike every other string argument here, `''` is meaningful: it is the
+ * explicit "leave every workspace group" request, so an absent value and an
+ * empty one must stay distinguishable.
+ */
+function workspaceRequestOf(args: ToolArgs): string | undefined {
+  const value = args.workspace
+  return typeof value === 'string' ? value.trim() : undefined
 }
