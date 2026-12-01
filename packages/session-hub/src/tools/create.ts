@@ -1,28 +1,25 @@
 /**
  * `session_create`: create a session, optionally record ownership, then apply
- * the optional title/model/task in that order.
+ * the optional title/model/permission changes and the initial task.
  *
- * The session exists after `create` returns, so every later step reports its
- * own failure on its own line instead of turning the create into a failure.
- * The configured policy decides whether excluding a title/model parameter from
- * the schema also disables the corresponding step.
+ * Creating the session is the only step that can fail the call: every later
+ * step reports its own failure on its own line. The change pipeline in
+ * `domain/session-changes.ts` owns that rule, so `session_update` cannot report
+ * the same change differently. The configured policy decides whether excluding
+ * a title/model parameter from the schema also disables that change.
  */
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 
 import type { ResolvedSettings, ResolvedToolPolicy, WorkspacePolicy } from '../config/resolve.js'
 import { isCwdAllowed, matchesAllowList } from '../domain/visibility.js'
 import { resolveModelSelection } from '../domain/model-selection.js'
-import {
-  permissionOutcome,
-  rejectedPermissionOutcome,
-  resolvePermissionSource,
-  unknownPresetMessage,
-} from '../domain/permission.js'
+import { resolvePermissionSource, unknownPresetMessage } from '../domain/permission.js'
+import { applySessionChanges } from '../domain/session-changes.js'
+import type { PermissionChangeDecision } from '../domain/session-changes.js'
 import { wake } from '../domain/messaging.js'
 import { renderCreated, renderText } from '../format/renders.js'
 import { recordOwner } from '../host/owner-index.js'
 import {
-  applyPermissionPreset,
   currentPresetOf,
   isKnownPreset,
   readPermissionCatalog,
@@ -42,7 +39,7 @@ import type {
   SessionCreateValue,
   WorkspaceSummary,
 } from '../host/contracts.js'
-import { asToolArgs, stringArg, textOrDash } from '../shared/args.js'
+import { asToolArgs, nonEmptyString, stringArg, textOrDash } from '../shared/args.js'
 import { ToolName } from '../shared/enums.js'
 import { errorMessage, sessionHubText, toErrorText } from '../shared/errors.js'
 import { callerCwdOf, callerIdOf } from '../shared/exec.js'
@@ -50,9 +47,6 @@ import type {
   CreatedSessionView,
   DeliveryResult,
   HostContext,
-  ModelChangeView,
-  PermissionOutcome,
-  TitleChangeView,
   ToolArgs,
   ToolExecContext,
 } from '../shared/types.js'
@@ -215,7 +209,7 @@ async function executeSessionCreate(
     return sessionHubText(`create failed: ${errorMessage(error)}`)
   }
 
-  const sessionId = nonEmptyStringOf(created?.sessionId)
+  const sessionId = nonEmptyString(created?.sessionId)
   if (sessionId === '') return sessionHubText('create failed: host returned no session id')
 
   const callerId = callerIdOf(exec)
@@ -223,40 +217,20 @@ async function executeSessionCreate(
     ? await recordOwnership(sessionId, callerId)
     : NOT_RECORDED
 
-  let titleChange: TitleChangeView | undefined
+  // Every optional change is decided here — policy, model catalog, caller
+  // preset — and applied by the shared pipeline, which reports each outcome on
+  // its own line. The session already exists, so a failed change must never turn
+  // the create result into a failure.
   const title = policy.allowTitle ? stringArg(args, 'title') : ''
-  if (title !== '') {
-    try {
-      await controller.rename({ sessionId, title })
-      titleChange = { value: title }
-    } catch (error) {
-      titleChange = { error: errorMessage(error) }
-    }
-  }
-
-  // The session is already created at this point: a model problem must be
-  // reported, never turn the create result into a failure.
-  let modelChange: ModelChangeView | undefined
-  if (policy.allowModel && hasModelRequest(args)) {
-    const resolution = await resolveModelSelection(controller, args)
-    if (resolution !== null && 'error' in resolution) {
-      modelChange = { error: resolution.error }
-    } else if (resolution !== null) {
-      const selection = resolution.selection
-      try {
-        await controller.selectModel({ sessionId, ...selection })
-        modelChange = { value: `${selection.provider}/${selection.model}` }
-      } catch (error) {
-        modelChange = { error: errorMessage(error) }
-      }
-    }
-  }
-
-  // The permission preset is applied after rename/model selection and before
-  // the first turn, so the new session never runs with a preset other than the
-  // intended one. Like the model, a failure is reported and never undoes the
-  // create.
-  const permission = await applyCreatePermission(ctx, settings, args, exec, controller, sessionId)
+  const model = policy.allowModel ? await resolveModelSelection(controller, args) : null
+  const permission = await decideCreatePermission(ctx, settings, args, exec, controller)
+  const changes = await applySessionChanges(
+    ctx,
+    controller,
+    sessionId,
+    { title, model, permission },
+    { signal: exec.signal },
+  )
 
   // The initial task is delivered after rename/model selection so the first
   // turn already sees the intended title and model.
@@ -269,36 +243,37 @@ async function executeSessionCreate(
     cwd: target.kind === 'workspace' ? '-' : target.cwd === '' ? '-' : target.cwd,
     agentPreset: presetLabel(created, agentPreset),
     owner,
+    title: changes.title,
+    model: changes.model,
+    permission: changes.permission,
     started,
-    ...(titleChange === undefined ? {} : { title: titleChange }),
-    ...(modelChange === undefined ? {} : { model: modelChange }),
-    ...(permission === undefined ? {} : { permission }),
   }
   return renderCreated(view)
 }
 
 /**
- * Decide and apply the new session's permission preset.
+ * Decide the new session's permission change, or why it must be refused.
  *
- * Returns `undefined` when nothing decides it: `PermissionSource.Unspecified`
- * means the plugin leaves the host default alone, so the create result stays
- * exactly as it was before this capability existed.
+ * `null` when nothing decides it: `PermissionSource.Unspecified` means the
+ * plugin leaves the host default alone, so the create result stays exactly as
+ * it was before this capability existed. Applying the decided change — and
+ * switching the preset before the first turn — is the job of the shared
+ * pipeline.
  */
-async function applyCreatePermission(
+async function decideCreatePermission(
   ctx: HostContext,
   settings: ResolvedSettings,
   args: ToolArgs,
   exec: ToolExecContext,
   controller: SessionController,
-  sessionId: string,
-): Promise<PermissionOutcome | undefined> {
+): Promise<PermissionChangeDecision> {
   const explicitPreset = stringArg(args, 'permission_preset')
   const catalog = readPermissionCatalog(ctx)
 
   // A name the host does not advertise is reported without asking the host:
   // applying it could only produce the same rejection, or a silent no-op.
   if (explicitPreset !== '' && !isKnownPreset(catalog, explicitPreset)) {
-    return rejectedPermissionOutcome(explicitPreset, unknownPresetMessage(catalog, explicitPreset))
+    return { preset: explicitPreset, error: unknownPresetMessage(catalog, explicitPreset) }
   }
 
   const rules = settings.permission
@@ -313,10 +288,7 @@ async function applyCreatePermission(
     defaultPreset: rules.defaultPreset,
     creatorPreset,
   })
-  if (resolution.preset === '') return undefined
-
-  const applied = await applyPermissionPreset(ctx, sessionId, resolution.preset, exec.signal)
-  return permissionOutcome(resolution, applied)
+  return resolution.preset === '' ? null : resolution
 }
 
 /** The current preset of the calling session, or `''` when it cannot be read. */
@@ -459,17 +431,4 @@ function presetLabel(created: SessionCreateValue | undefined, requested: string)
   const resolved = created?.agentPreset
   if (typeof resolved === 'string' && resolved !== '') return resolved
   return requested === '' ? '-' : requested
-}
-
-/** True when any model-selection argument carries a value. */
-function hasModelRequest(args: ToolArgs): boolean {
-  return (
-    stringArg(args, 'model') !== '' ||
-    stringArg(args, 'provider') !== '' ||
-    stringArg(args, 'reasoning_effort') !== ''
-  )
-}
-
-function nonEmptyStringOf(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : ''
 }

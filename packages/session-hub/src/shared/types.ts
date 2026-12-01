@@ -9,6 +9,7 @@ import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { WhenRunningPolicy } from '../config/resolve.js'
 import type { WorkspaceMoveKind } from '../domain/workspace-move.js'
 import type {
+  ChangeKind,
   MessageKind,
   PermissionSource,
   SessionEventKind,
@@ -296,17 +297,19 @@ export interface WorkspaceMatch {
   readonly path?: unknown
 }
 
-/** One optional title outcome of `session_update` / `session_create`. */
-export interface TitleChangeView {
-  readonly value?: string
-  readonly error?: string
-}
-
-/** One optional model outcome of `session_update` / `session_create`. */
-export interface ModelChangeView {
-  readonly value?: string
-  readonly error?: string
-}
+/**
+ * The outcome of one change requested from `session_create` / `session_update`.
+ *
+ * Three named states instead of one "maybe value / maybe error" object: the
+ * renderer decides per state, so "not requested" can never be mistaken for
+ * "applied" or for "failed". `T` keeps the applied value structured — the
+ * change pipeline reports *what* the host accepted, the format layer decides
+ * how to display it.
+ */
+export type ChangeView<T> =
+  | { readonly kind: ChangeKind.Applied; readonly value: T }
+  | { readonly kind: ChangeKind.Failed; readonly error: string }
+  | { readonly kind: ChangeKind.Skipped }
 
 /**
  * A performed (or unnecessary) workspace-membership change of `session_update`.
@@ -338,20 +341,20 @@ export interface CreatedSessionView {
   readonly cwd: string
   readonly agentPreset: string
   readonly owner: string
-  readonly title?: TitleChangeView
-  readonly model?: ModelChangeView
-  /** Absent when nothing decided the preset (`PermissionSource.Unspecified`). */
-  readonly permission?: PermissionOutcome
+  readonly title: ChangeView<string>
+  readonly model: ChangeView<ModelSelection>
+  /** `undefined` when nothing decided the preset (`PermissionSource.Unspecified`). */
+  readonly permission: PermissionOutcome | undefined
   readonly started: string
 }
 
 /** Input of the `session_update` renderer. */
 export interface UpdatedSessionView {
   readonly sessionId: string
-  readonly title?: TitleChangeView
-  readonly model?: ModelChangeView
-  /** Absent when the caller did not ask for a permission change. */
-  readonly permission?: PermissionOutcome
+  readonly title: ChangeView<string>
+  readonly model: ChangeView<ModelSelection>
+  /** `undefined` when the caller did not ask for a permission change. */
+  readonly permission: PermissionOutcome | undefined
   /** Absent when the caller did not ask for a workspace change. */
   readonly workspace?: WorkspaceChangeView
 }

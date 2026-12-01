@@ -7,19 +7,24 @@
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 
 import { WorkspaceMoveKind } from '../domain/workspace-move.js'
-import { ErrorCode, PermissionSource, SessionEventKind, WaitOutcome } from '../shared/enums.js'
+import {
+  ChangeKind,
+  ErrorCode,
+  PermissionSource,
+  SessionEventKind,
+  WaitOutcome,
+} from '../shared/enums.js'
 import { sessionHubError } from '../shared/errors.js'
 import { MAX_RECENT_MESSAGE_CHARS, MAX_REPLY_CHARS, SEARCH_SNIPPET_CHARS } from '../shared/limits.js'
 import type {
+  ChangeView,
   CreatedSessionView,
-  ModelChangeView,
   ModelSelection,
   PermissionOutcome,
   SearchView,
   SessionDetail,
   SessionListView,
   SessionMessageView,
-  TitleChangeView,
   UpdatedSessionView,
   WorkspaceChangeView,
 } from '../shared/types.js'
@@ -203,6 +208,56 @@ export function renderModelSelection(selection: ModelSelection): string {
   return selection.reasoningEffort === undefined ? base : `${base} (${selection.reasoningEffort})`
 }
 
+/** How a change line reads when the change failed. */
+const CHANGE_FAILED = '失败'
+
+/**
+ * How a rename failure reads.
+ *
+ * Renaming has always reported `设置失败` while every other change reports
+ * `失败`. The create/update texts are pinned by the suite, so the difference
+ * stays in one constant instead of in two hand-written branches.
+ */
+const TITLE_CHANGE_FAILED = '设置失败'
+
+/**
+ * Render one change as its own result line.
+ *
+ * `Skipped` renders nothing: a change the caller did not ask for has no line of
+ * its own, and must not read like a change that succeeded. Create and update
+ * both render through here, so a new change state can never be spelled one way
+ * in the create result and another way in the update result.
+ */
+export function renderChangeLine(
+  label: string,
+  change: ChangeView<string>,
+  failed: string = CHANGE_FAILED,
+): string | undefined {
+  switch (change.kind) {
+    case ChangeKind.Applied:
+      return `- ${label}: ${change.value}`
+    case ChangeKind.Failed:
+      return `- ${label}: ${failed}（${change.error}）`
+    case ChangeKind.Skipped:
+      return undefined
+  }
+}
+
+/** Append one rendered change line, unless the change was not requested. */
+function appendChange(lines: string[], line: string | undefined): void {
+  if (line === undefined) return
+  lines.push(line)
+}
+
+/** Project the value of an applied change for display; the other states are unchanged. */
+function mapChangeValue<T>(
+  change: ChangeView<T>,
+  display: (value: T) => string,
+): ChangeView<string> {
+  if (change.kind !== ChangeKind.Applied) return change
+  return { kind: ChangeKind.Applied, value: display(change.value) }
+}
+
 /** Render the `session_create` result. */
 export function renderCreated(view: CreatedSessionView): string {
   const lines = [
@@ -212,8 +267,16 @@ export function renderCreated(view: CreatedSessionView): string {
     `- agentPreset: ${view.agentPreset}`,
     `- owner: ${view.owner}`,
   ]
-  appendTitle(lines, view.title)
-  appendModel(lines, view.model, (error) => `失败（${error}）`)
+  appendChange(lines, renderChangeLine('title', view.title, TITLE_CHANGE_FAILED))
+  // A create result names the selected model by provider and id only; an update
+  // result also names the reasoning effort (see `renderModelSelection`).
+  appendChange(
+    lines,
+    renderChangeLine(
+      'model',
+      mapChangeValue(view.model, (selection) => `${selection.provider}/${selection.model}`),
+    ),
+  )
   appendPermission(lines, view.permission, true)
   lines.push(`- started: ${view.started}`)
   return lines.join('\n')
@@ -222,33 +285,11 @@ export function renderCreated(view: CreatedSessionView): string {
 /** Render the `session_update` result. */
 export function renderUpdated(view: UpdatedSessionView): string {
   const lines = [`已更新会话 ${view.sessionId}`]
-  appendTitle(lines, view.title)
-  appendModel(lines, view.model, (error) => `失败（${error}）`)
+  appendChange(lines, renderChangeLine('title', view.title, TITLE_CHANGE_FAILED))
+  appendChange(lines, renderChangeLine('model', mapChangeValue(view.model, renderModelSelection)))
   appendPermission(lines, view.permission, false)
   appendWorkspace(lines, view.workspace)
   return lines.join('\n')
-}
-
-function appendTitle(lines: string[], change: TitleChangeView | undefined): void {
-  if (change === undefined) return
-  if (change.value !== undefined) {
-    lines.push(`- title: ${change.value}`)
-    return
-  }
-  if (change.error !== undefined) lines.push(`- title: 设置失败（${change.error}）`)
-}
-
-function appendModel(
-  lines: string[],
-  change: ModelChangeView | undefined,
-  failure: (error: string) => string,
-): void {
-  if (change === undefined) return
-  if (change.value !== undefined) {
-    lines.push(`- model: ${change.value}`)
-    return
-  }
-  if (change.error !== undefined) lines.push(`- model: ${failure(change.error)}`)
 }
 
 /**

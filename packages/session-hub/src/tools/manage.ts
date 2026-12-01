@@ -11,18 +11,18 @@ import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 
 import type { ResolvedSettings, ResolvedToolPolicy } from '../config/resolve.js'
 import { authorizeTarget } from '../domain/authorization.js'
-import { resolveModelSelection } from '../domain/model-selection.js'
-import { permissionOutcome, unknownPresetMessage } from '../domain/permission.js'
+import { hasModelRequest, resolveModelSelection } from '../domain/model-selection.js'
+import { unknownPresetMessage } from '../domain/permission.js'
+import { applySessionChanges } from '../domain/session-changes.js'
 import { planWorkspaceMove, WorkspaceMoveKind } from '../domain/workspace-move.js'
 import {
   renderClosed,
-  renderModelSelection,
   renderOpened,
   renderText,
   renderUpdated,
 } from '../format/renders.js'
 import type { SessionController } from '../host/contracts.js'
-import { applyPermissionPreset, isKnownPreset, readPermissionCatalog } from '../host/permission.js'
+import { isKnownPreset, readPermissionCatalog } from '../host/permission.js'
 import { findSessionItem, sessionCwd, workspaceName } from '../host/session-access.js'
 import { requireController, requireWorkspaceController } from '../host/services.js'
 import {
@@ -39,9 +39,6 @@ import { errorMessage, sessionHubError, sessionHubText, toErrorText } from '../s
 import { callerIdOf } from '../shared/exec.js'
 import type {
   HostContext,
-  ModelChangeView,
-  PermissionOutcome,
-  TitleChangeView,
   ToolArgs,
   ToolExecContext,
   UpdatedSessionView,
@@ -249,48 +246,30 @@ async function executeSessionUpdate(
   }
 
   // Resolve the model before applying anything: a resolution failure must not
-  // leave a half-applied update behind. Resolution performs no side effects.
-  const resolution = wantsModel ? await resolveModelSelection(controller, args) : null
-  const modelError = resolution !== null && 'error' in resolution ? resolution.error : null
+  // leave a half-applied update behind. Resolution performs no side effects and
+  // is decided here because the caller needs the answer before it decides
+  // whether the request can be reported as a change list at all.
+  const model = wantsModel ? await resolveModelSelection(controller, args) : null
+  const modelError = model !== null && 'error' in model ? model.error : null
 
   // A model-only request with an unresolvable model has no successful change
   // to report, so surface the resolution error verbatim.
   if (title === '' && !wantsPermission && modelError !== null) return modelError
 
-  let titleChange: TitleChangeView | undefined
-  if (title !== '') {
-    try {
-      await controller.rename({ sessionId, title })
-      titleChange = { value: title }
-    } catch (error) {
-      titleChange = { error: errorMessage(error) }
-    }
-  }
-
-  let modelChange: ModelChangeView | undefined
-  if (wantsModel) {
-    if (resolution !== null && 'selection' in resolution) {
-      const selection = resolution.selection
-      try {
-        await controller.selectModel({ sessionId, ...selection })
-        modelChange = { value: renderModelSelection(selection) }
-      } catch (error) {
-        modelChange = { error: errorMessage(error) }
-      }
-    } else if (modelError !== null) {
-      // The title (if any) was already applied above; report both outcomes so
-      // the caller does not read a partial update as a total failure.
-      modelChange = { error: modelError }
-    }
-  }
-
-  // Each change is independent: a rejected preset still reports the title and
+  // The shared pipeline applies title, model and permission and reports each
+  // outcome on its own line: a rejected preset still reports the title and
   // model outcomes that did succeed.
-  let permission: PermissionOutcome | undefined
-  if (wantsPermission) {
-    const applied = await applyPermissionPreset(ctx, sessionId, preset, exec.signal)
-    permission = permissionOutcome({ source: PermissionSource.Explicit, preset }, applied)
-  }
+  const changes = await applySessionChanges(
+    ctx,
+    controller,
+    sessionId,
+    {
+      title,
+      model,
+      permission: wantsPermission ? { source: PermissionSource.Explicit, preset } : null,
+    },
+    { signal: exec.signal },
+  )
 
   // Workspace membership is applied last and owns no early exit: its plan is
   // computed before any host call, so a rejected request changes nothing and
@@ -302,9 +281,9 @@ async function executeSessionUpdate(
 
   const view: UpdatedSessionView = {
     sessionId,
-    ...(titleChange === undefined ? {} : { title: titleChange }),
-    ...(modelChange === undefined ? {} : { model: modelChange }),
-    ...(permission === undefined ? {} : { permission }),
+    title: changes.title,
+    model: changes.model,
+    permission: changes.permission,
     ...(workspace === undefined ? {} : { workspace }),
   }
   return renderUpdated(view)
@@ -434,15 +413,6 @@ async function authorize(
         : sessionHubError(ErrorCode.SelfTarget, `a session cannot ${verb} itself`),
   })
   return 'error' in result ? result.error : null
-}
-
-/** True when any model-selection argument carries a value. */
-function hasModelRequest(args: ToolArgs): boolean {
-  return (
-    stringArg(args, 'model') !== '' ||
-    stringArg(args, 'provider') !== '' ||
-    stringArg(args, 'reasoning_effort') !== ''
-  )
 }
 
 /**

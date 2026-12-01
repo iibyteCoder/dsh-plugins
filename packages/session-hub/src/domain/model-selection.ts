@@ -15,6 +15,21 @@ import type {
 } from '../shared/types.js'
 
 /**
+ * True when any model-selection argument carries a value.
+ *
+ * Both `session_create` and `session_update` need the same answer to "did the
+ * caller ask for a model at all?", so the rule lives next to the resolution
+ * instead of being restated in each tool.
+ */
+export function hasModelRequest(args: ModelSelectionArgs): boolean {
+  return (
+    nonEmptyString(args.provider) !== '' ||
+    nonEmptyString(args.model) !== '' ||
+    nonEmptyString(args.reasoning_effort) !== ''
+  )
+}
+
+/**
  * Resolve the arguments of a model change into a `selectModel` request.
  *
  * Rules:

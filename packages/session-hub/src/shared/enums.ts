@@ -89,6 +89,21 @@ export const StatusFilter = {
 
 export type StatusFilter = (typeof StatusFilter)[keyof typeof StatusFilter]
 
+/**
+ * What happened to one requested change of a create/update call.
+ *
+ * `Skipped` is a state of its own: a change the caller did not ask for must not
+ * look like one that was applied, and it must not look like a failure either.
+ */
+export enum ChangeKind {
+  /** The host accepted the change. */
+  Applied = 'applied',
+  /** The change was requested and failed; the session itself is unaffected. */
+  Failed = 'failed',
+  /** The caller did not request this change. */
+  Skipped = 'skipped',
+}
+
 /** Outcome of `session_wait`, distinguishing the five terminal states. */
 export enum WaitOutcome {
   Archived = 'archived',
