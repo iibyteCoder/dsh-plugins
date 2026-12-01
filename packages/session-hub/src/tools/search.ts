@@ -4,19 +4,29 @@
  * Read-only: it never asks for confirmation. The configured `scope` and
  * filters only narrow which sessions the host index is asked about, and that
  * scoping is owned by `domain/search.ts`.
+ *
+ * The parameters are declared as a `defineTool` property map, so the host
+ * compiles the JSON Schema from it and validates every call before the body
+ * runs.
  */
-import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
+import {
+  defineTool,
+  type InferArgs,
+  type ParameterSchemaSpec,
+  type ToolDefinition,
+} from '@deepseek-ai/dsh-tools'
 
 import type { ResolvedSettings, ResolvedToolPolicy } from '../config/resolve.js'
 import { searchSessions } from '../domain/search.js'
-import { renderSearchResults, renderText } from '../format/renders.js'
-import { asToolArgs, integerOption, stringArg } from '../shared/args.js'
+import { renderSearchResults } from '../format/renders.js'
+import { integerOption } from '../shared/args.js'
 import { ToolName } from '../shared/enums.js'
-import { sessionHubText, toErrorText } from '../shared/errors.js'
+import { sessionHubText } from '../shared/errors.js'
 import { callerCwdOf, callerIdOf } from '../shared/exec.js'
 import { SEARCH_MAX_LIMIT, SEARCH_MIN_LIMIT } from '../shared/limits.js'
 import { cwdKey } from '../shared/paths.js'
 import type { HostContext, ToolExecContext } from '../shared/types.js'
+import { coerceArguments, textOutput, withTolerantArguments } from './tool-definition.js'
 
 const SESSION_SEARCH_DESCRIPTION = [
   'Search session text and return the best match per session, with its id, title and matching snippet.',
@@ -29,55 +39,54 @@ const SCOPED_DESCRIPTIONS: Readonly<Record<ResolvedToolPolicy['scope'], string>>
   owned: 'Only sessions created by the calling session are searched.',
 }
 
+/** The parameter contract of `session_search`; only the limit default comes from the config. */
+function sessionSearchParameters(policy: ResolvedToolPolicy) {
+  return {
+    query: {
+      type: 'string',
+      description: 'Text to search for across session events.',
+      required: true,
+    },
+    limit: {
+      type: 'integer',
+      description: `Maximum number of hits to return (default ${policy.limit}, max ${SEARCH_MAX_LIMIT}).`,
+      default: policy.limit,
+    },
+    cwd: {
+      type: 'string',
+      description: 'Exact session cwd to restrict the search to.',
+    },
+  } as const satisfies ParameterSchemaSpec
+}
+
+/** The arguments `session_search` accepts, as its declared schema types them. */
+type SessionSearchArguments = InferArgs<ReturnType<typeof sessionSearchParameters>>
+
 /** Build the `session_search` tool bound to a host context and config. */
 export function createSearchTool(ctx: HostContext, settings: ResolvedSettings): ToolDefinition {
   const policy = settings.tools[ToolName.SessionSearch]
+  const parameters = sessionSearchParameters(policy)
   const scoped = SCOPED_DESCRIPTIONS[policy.scope]
-  return {
+  const definition = defineTool({
     name: ToolName.SessionSearch,
     description: scoped === '' ? SESSION_SEARCH_DESCRIPTION : `${SESSION_SEARCH_DESCRIPTION} ${scoped}`,
-    parameters: {
-      type: 'object',
-      properties: {
-        query: {
-          type: 'string',
-          description: 'Text to search for across session events.',
-        },
-        limit: {
-          type: 'integer',
-          description: `Maximum number of hits to return (default ${policy.limit}, max ${SEARCH_MAX_LIMIT}).`,
-          default: policy.limit,
-        },
-        cwd: {
-          type: 'string',
-          description: 'Exact session cwd to restrict the search to.',
-        },
-      },
-      required: ['query'],
+    parameters,
+    output: textOutput(),
+    async execute(args, exec) {
+      return executeSessionSearch(ctx, settings, policy, args, exec)
     },
-    output: {
-      schema: { type: 'string' },
-      render: renderText,
-    },
-    async execute(rawArgs, exec) {
-      try {
-        return await executeSessionSearch(ctx, settings, policy, rawArgs, exec)
-      } catch (error) {
-        return toErrorText(error)
-      }
-    },
-  } satisfies ToolDefinition
+  })
+  return withTolerantArguments(definition, (rawArgs) => coerceArguments(parameters, rawArgs))
 }
 
 async function executeSessionSearch(
   ctx: HostContext,
   settings: ResolvedSettings,
   policy: ResolvedToolPolicy,
-  rawArgs: unknown,
+  args: SessionSearchArguments,
   exec: ToolExecContext,
 ): Promise<string> {
-  const args = asToolArgs(rawArgs)
-  const query = stringArg(args, 'query')
+  const query = args.query ?? ''
   if (query === '') return sessionHubText('query is required')
 
   const view = await searchSessions(
@@ -85,7 +94,7 @@ async function executeSessionSearch(
     {
       query,
       limit: integerOption(args.limit, policy.limit, SEARCH_MIN_LIMIT, SEARCH_MAX_LIMIT),
-      cwd: stringArg(args, 'cwd'),
+      cwd: args.cwd ?? '',
       scope: policy.scope,
       callerId: callerIdOf(exec),
       callerCwdKey: cwdKey(callerCwdOf(exec)),

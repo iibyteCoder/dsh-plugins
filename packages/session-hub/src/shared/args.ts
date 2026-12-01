@@ -4,6 +4,16 @@
  * Tool arguments arrive as `unknown`; these helpers are the single place that
  * turns them into strings, numbers and records. They never throw on a
  * malformed value, matching the plugin's textual-failure policy.
+ *
+ * The read-only tools no longer read their arguments through here: they declare
+ * them with `defineTool` and decode them once in
+ * `tools/tool-definition.ts#coerceArguments`, which is also where the argument
+ * tolerance now lives. What stays is used elsewhere: `asToolArgs` and
+ * `nonEmptyString` back that decoder and the domain/host narrowing,
+ * `nonEmptyString` is the shared "trimmed text or `''`" rule, and
+ * `integerOption` / `textOrDash` are the tool-layer clamp and display helpers.
+ * `stringArg` is now the reader of the six mutating tools alone and can go with
+ * their migration.
  */
 import type { ToolArgs } from './types.js'
 

@@ -6,8 +6,13 @@
  * now, and wait only waits for idle. Authorization is enforced here against
  * the plugin's owner index and the tool's own resolved policy before any host
  * action.
+ *
+ * `session_wait` is declared as a `defineTool` property map, so the host
+ * compiles its JSON Schema and validates every call before the body runs;
+ * `session_send` and `session_wake` still carry their hand-written schema until
+ * the mutating tools are migrated.
  */
-import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
+import { defineTool, type InferArgs, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 
 import type { ResolvedSettings, ResolvedToolPolicy } from '../config/resolve.js'
 import { authorizeTarget } from '../domain/authorization.js'
@@ -23,9 +28,9 @@ import type {
   AuthorizedTarget,
   AuthorizationResult,
   HostContext,
-  ToolArgs,
   ToolExecContext,
 } from '../shared/types.js'
+import { coerceArguments, textOutput, withTolerantArguments } from './tool-definition.js'
 
 const SESSION_SEND_DESCRIPTION = [
   'Deliver a message to another DeepSeek Harness session without waking it.',
@@ -103,11 +108,47 @@ function createSessionWakeTool(ctx: HostContext, policy: ResolvedToolPolicy): To
   } satisfies ToolDefinition
 }
 
-function createSessionWaitTool(ctx: HostContext, policy: ResolvedToolPolicy): ToolDefinition {
-  const properties: Record<string, unknown> = {
+/**
+ * The parameter contract of `session_wait`.
+ *
+ * `confirm` exists only when the policy can demand it, so the declared map is
+ * one type with an optional member instead of two shapes; the builder below
+ * omits the argument from the schema entirely for `confirm: never`.
+ */
+type SessionWaitParameterMap = {
+  readonly session_id: {
+    readonly type: 'string'
+    readonly description: string
+    readonly required: true
+  }
+  readonly timeout_ms: {
+    readonly type: 'integer'
+    readonly description: string
+    readonly default: number
+  }
+  readonly confirm?: {
+    readonly type: 'boolean'
+    readonly description: string
+  }
+}
+
+/** The arguments `session_wait` accepts, as its declared schema types them. */
+type SessionWaitArguments = InferArgs<SessionWaitParameterMap>
+
+/** The `confirm` guidance of `session_wait`, which the resolved policy decides. */
+function waitConfirmDescription(policy: ResolvedToolPolicy): string {
+  return policy.confirm === 'always'
+    ? 'Must be true to wait on any session.'
+    : 'Must be true to wait on a session the caller did not create.'
+}
+
+/** The parameter contract of `session_wait`; the timeout default and `confirm` come from the config. */
+function sessionWaitParameters(policy: ResolvedToolPolicy): SessionWaitParameterMap {
+  const parameters: SessionWaitParameterMap = {
     session_id: {
       type: 'string',
       description: 'Session id to wait for.',
+      required: true,
     },
     timeout_ms: {
       type: 'integer',
@@ -115,36 +156,22 @@ function createSessionWaitTool(ctx: HostContext, policy: ResolvedToolPolicy): To
       default: policy.timeoutMaxMs,
     },
   }
-  if (policy.confirm !== 'never') {
-    properties.confirm = {
-      type: 'boolean',
-      description:
-        policy.confirm === 'always'
-          ? 'Must be true to wait on any session.'
-          : 'Must be true to wait on a session the caller did not create.',
-    }
-  }
+  if (policy.confirm === 'never') return parameters
+  return { ...parameters, confirm: { type: 'boolean', description: waitConfirmDescription(policy) } }
+}
 
-  return {
+function createSessionWaitTool(ctx: HostContext, policy: ResolvedToolPolicy): ToolDefinition {
+  const parameters = sessionWaitParameters(policy)
+  const definition = defineTool({
     name: ToolName.SessionWait,
     description: SESSION_WAIT_DESCRIPTION,
-    parameters: {
-      type: 'object',
-      properties,
-      required: ['session_id'],
+    parameters,
+    output: textOutput(),
+    async execute(args, exec) {
+      return executeSessionWait(ctx, args, exec, policy)
     },
-    output: {
-      schema: { type: 'string' },
-      render: renderText,
-    },
-    async execute(rawArgs, exec) {
-      try {
-        return await executeSessionWait(ctx, rawArgs, exec, policy)
-      } catch (error) {
-        return toErrorText(error)
-      }
-    },
-  } satisfies ToolDefinition
+  })
+  return withTolerantArguments(definition, (rawArgs) => coerceArguments(parameters, rawArgs))
 }
 
 /** The shared parameter set of send and wake. */
@@ -200,7 +227,7 @@ async function executeSessionSend(
   const message = stringArg(args, 'message')
   if (message === '') return sessionHubText('message is required')
 
-  const target = await authorizedTarget(ctx, sessionId, args, exec, policy, policy.allowSelf, true)
+  const target = await authorizedTarget(ctx, sessionId, args.confirm, exec, policy, policy.allowSelf, true)
   if ('error' in target) return target.error
 
   const result = await deliver(ctx, {
@@ -225,7 +252,7 @@ async function executeSessionWake(
   const message = stringArg(args, 'message')
   if (message === '') return sessionHubText('message is required')
 
-  const target = await authorizedTarget(ctx, sessionId, args, exec, policy, policy.allowSelf, true)
+  const target = await authorizedTarget(ctx, sessionId, args.confirm, exec, policy, policy.allowSelf, true)
   if ('error' in target) return target.error
 
   const result = await wake(ctx, {
@@ -240,16 +267,14 @@ async function executeSessionWake(
 
 async function executeSessionWait(
   ctx: HostContext,
-  rawArgs: unknown,
+  args: SessionWaitArguments,
   exec: ToolExecContext,
   policy: ResolvedToolPolicy,
 ): Promise<string> {
-  const args = asToolArgs(rawArgs)
-
-  const sessionId = stringArg(args, 'session_id')
+  const sessionId = args.session_id
   if (sessionId === '') return sessionHubText('session_id is required')
 
-  const target = await authorizedTarget(ctx, sessionId, args, exec, policy, true, false)
+  const target = await authorizedTarget(ctx, sessionId, args.confirm, exec, policy, true, false)
   if ('error' in target) return target.error
 
   const timeoutMs = effectiveTimeout(policy, args.timeout_ms)
@@ -268,7 +293,7 @@ async function executeSessionWait(
 async function authorizedTarget(
   ctx: HostContext,
   sessionId: string,
-  args: ToolArgs,
+  confirmGiven: unknown,
   exec: ToolExecContext,
   policy: ResolvedToolPolicy,
   allowSelf: boolean,
@@ -282,7 +307,7 @@ async function authorizedTarget(
     targets: policy.targets,
     confirm: policy.confirm,
     allowSelf,
-    confirmGiven: args.confirm,
+    confirmGiven,
     selfError: sessionHubError(ErrorCode.SelfTarget, 'a session cannot send a message to itself'),
   })
   if ('error' in denial) return { error: denial.error }
@@ -301,8 +326,8 @@ async function authorizedTarget(
 }
 
 /** Clamp the requested wait budget into `[MIN_TIMEOUT_MS, timeoutMaxMs]`. */
-function effectiveTimeout(policy: ResolvedToolPolicy, raw: unknown): number {
+function effectiveTimeout(policy: ResolvedToolPolicy, requested: number | undefined): number {
   const cap = policy.timeoutMaxMs
-  const requested = raw === undefined || raw === null || raw === '' ? cap : clampTimeout(raw)
-  return Math.min(cap, Math.max(MIN_TIMEOUT_MS, requested))
+  const budget = requested === undefined ? cap : clampTimeout(requested)
+  return Math.min(cap, Math.max(MIN_TIMEOUT_MS, budget))
 }

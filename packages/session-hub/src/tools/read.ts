@@ -5,11 +5,21 @@
  * `session_list` additionally uses the configured `limit` and default `status`,
  * and `session_get` the configured `recent` count. A session outside the read
  * policy is reported as `SCOPE_DENIED` instead of being rendered.
+ *
+ * The parameters are declared once, as a `defineTool` property map: the host
+ * compiles the JSON Schema from it and validates every call before the body
+ * runs, so the accepted `status` values come from the enum below instead of
+ * from a hand-written branch that would have to agree with it.
  */
-import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
+import {
+  defineTool,
+  type InferArgs,
+  type ParameterSchemaSpec,
+  type ToolDefinition,
+} from '@deepseek-ai/dsh-tools'
 
-import type { ResolvedSettings, ResolvedToolPolicy, StatusPolicy } from '../config/resolve.js'
-import { renderSessionDetail, renderSessionList, renderText } from '../format/renders.js'
+import type { ResolvedSettings, ResolvedToolPolicy } from '../config/resolve.js'
+import { renderSessionDetail, renderSessionList } from '../format/renders.js'
 import { readOwnerIndex } from '../host/owner-index.js'
 import { currentPresetOf } from '../host/permission.js'
 import {
@@ -34,7 +44,7 @@ import {
 } from '../host/workspace-lookup.js'
 import { readServices, requireController } from '../host/services.js'
 import type { SessionSummary, WorkspaceSummary } from '../host/contracts.js'
-import { asToolArgs, integerOption, nonEmptyString, stringArg, textOrDash } from '../shared/args.js'
+import { integerOption, textOrDash } from '../shared/args.js'
 import {
   ErrorCode,
   OwnerFilter,
@@ -43,7 +53,7 @@ import {
   StatusFilter,
   ToolName,
 } from '../shared/enums.js'
-import { errorMessage, sessionHubError, sessionHubText, toErrorText } from '../shared/errors.js'
+import { errorMessage, sessionHubError, sessionHubText } from '../shared/errors.js'
 import { callerCwdOf, callerIdOf } from '../shared/exec.js'
 import {
   DEFAULT_LIST_OFFSET,
@@ -64,6 +74,12 @@ import type {
   WorkspaceFilter,
 } from '../shared/types.js'
 import { isSessionVisible, type VisibilityRules } from '../domain/visibility.js'
+import {
+  coerceArguments,
+  optionsHint,
+  textOutput,
+  withTolerantArguments,
+} from './tool-definition.js'
 
 const SESSION_LIST_DESCRIPTION = [
   'List DeepSeek Harness sessions with their workspace, cwd, status, model and owner.',
@@ -77,122 +93,127 @@ const SESSION_GET_DESCRIPTION = [
 /**
  * Every accepted `status` value, in the order the schema advertises them.
  *
- * Built from the enum so the schema cannot drift from the executor's own
- * vocabulary; the host validates against this list before the tool ever runs.
+ * Built from the enum so the schema, its description and the executor cannot
+ * drift from the executor's own vocabulary; the host validates against this
+ * list before the tool ever runs.
  */
-const STATUS_FILTER_VALUES: readonly StatusFilter[] = [
-  StatusFilter.All,
-  StatusFilter.Running,
-  StatusFilter.Idle,
-  StatusFilter.Blank,
-  StatusFilter.Archived,
-]
+const STATUS_FILTER_VALUES = Object.values(StatusFilter)
+
+/** The `status` description, whose accepted values are derived from the enum. */
+const STATUS_FILTER_DESCRIPTION = [
+  'Status filter.',
+  optionsHint(STATUS_FILTER_VALUES),
+  '"all" disables status filtering.',
+].join(' ')
 
 /** Build the read-only session tools bound to a host context and config. */
 export function createReadTools(ctx: HostContext, settings: ResolvedSettings): ToolDefinition[] {
   return [createSessionListTool(ctx, settings), createSessionGetTool(ctx, settings)]
 }
 
+/**
+ * The parameter contract of `session_list`.
+ *
+ * Only the defaults depend on the resolved config; the names, types and
+ * descriptions are fixed, and the host derives the JSON Schema from this map.
+ */
+function sessionListParameters(policy: ResolvedToolPolicy) {
+  return {
+    workspace: {
+      type: 'string',
+      description: 'Workspace id, title, or path. Paths are resolved and compared case-insensitively.',
+    },
+    cwd: {
+      type: 'string',
+      description: 'Exact session cwd (resolved before comparison).',
+    },
+    title_contains: {
+      type: 'string',
+      description: 'Case-insensitive substring of the session title.',
+    },
+    owner: {
+      type: 'string',
+      description: 'Owner filter: "self" (sessions you created, including subagent children), "any" (default), or another session id.',
+      default: OwnerFilter.Any,
+    },
+    status: {
+      type: 'string',
+      description: STATUS_FILTER_DESCRIPTION,
+      enum: STATUS_FILTER_VALUES,
+      default: policy.status,
+    },
+    limit: {
+      type: 'integer',
+      description: `Maximum number of rows to return (default ${policy.limit}, max ${MAX_LIST_LIMIT}).`,
+      default: policy.limit,
+    },
+    offset: {
+      type: 'integer',
+      description: 'Number of rows to skip after filtering (default 0).',
+      default: DEFAULT_LIST_OFFSET,
+    },
+  } as const satisfies ParameterSchemaSpec
+}
+
+/** The arguments `session_list` accepts, as its declared schema types them. */
+type SessionListArguments = InferArgs<ReturnType<typeof sessionListParameters>>
+
 function createSessionListTool(ctx: HostContext, settings: ResolvedSettings): ToolDefinition {
   const policy = settings.tools[ToolName.SessionList]
-  return {
+  const parameters = sessionListParameters(policy)
+  const definition = defineTool({
     name: ToolName.SessionList,
     description: SESSION_LIST_DESCRIPTION,
-    parameters: {
-      type: 'object',
-      properties: {
-        workspace: {
-          type: 'string',
-          description: 'Workspace id, title, or path. Paths are resolved and compared case-insensitively.',
-        },
-        cwd: {
-          type: 'string',
-          description: 'Exact session cwd (resolved before comparison).',
-        },
-        title_contains: {
-          type: 'string',
-          description: 'Case-insensitive substring of the session title.',
-        },
-        owner: {
-          type: 'string',
-          description: 'Owner filter: "self" (sessions you created, including subagent children), "any" (default), or another session id.',
-          default: OwnerFilter.Any,
-        },
-        status: {
-          type: 'string',
-          description: 'Status filter. "all" disables status filtering.',
-          enum: [...STATUS_FILTER_VALUES],
-          default: policy.status,
-        },
-        limit: {
-          type: 'integer',
-          description: `Maximum number of rows to return (default ${policy.limit}, max ${MAX_LIST_LIMIT}).`,
-          default: policy.limit,
-        },
-        offset: {
-          type: 'integer',
-          description: 'Number of rows to skip after filtering (default 0).',
-          default: DEFAULT_LIST_OFFSET,
-        },
-      },
-      required: [],
+    parameters,
+    output: textOutput(),
+    async execute(args, exec) {
+      return executeSessionList(ctx, settings, policy, args, exec)
     },
-    output: {
-      schema: { type: 'string' },
-      render: renderText,
-    },
-    async execute(rawArgs, exec) {
-      try {
-        return await executeSessionList(ctx, settings, policy, rawArgs, exec)
-      } catch (error) {
-        return toErrorText(error)
-      }
-    },
-  } satisfies ToolDefinition
+  })
+  return withTolerantArguments(definition, (rawArgs) => coerceArguments(parameters, rawArgs))
 }
+
+/** The parameter contract of `session_get`; only the default depends on the config. */
+function sessionGetParameters(policy: ResolvedToolPolicy) {
+  return {
+    session_id: {
+      type: 'string',
+      description: 'Session id to read.',
+      required: true,
+    },
+    include_recent: {
+      type: 'integer',
+      description: `Number of most recent user/assistant messages to include (default ${policy.recent}, max ${MAX_RECENT_MESSAGES}).`,
+      default: policy.recent,
+    },
+  } as const satisfies ParameterSchemaSpec
+}
+
+/** The arguments `session_get` accepts, as its declared schema types them. */
+type SessionGetArguments = InferArgs<ReturnType<typeof sessionGetParameters>>
 
 function createSessionGetTool(ctx: HostContext, settings: ResolvedSettings): ToolDefinition {
   const policy = settings.tools[ToolName.SessionGet]
-  return {
+  const parameters = sessionGetParameters(policy)
+  const definition = defineTool({
     name: ToolName.SessionGet,
     description: SESSION_GET_DESCRIPTION,
-    parameters: {
-      type: 'object',
-      properties: {
-        session_id: {
-          type: 'string',
-          description: 'Session id to read.',
-        },
-        include_recent: {
-          type: 'integer',
-          description: `Number of most recent user/assistant messages to include (default ${policy.recent}, max ${MAX_RECENT_MESSAGES}).`,
-          default: policy.recent,
-        },
-      },
-      required: ['session_id'],
+    parameters,
+    output: textOutput(),
+    async execute(args, exec) {
+      return executeSessionGet(ctx, settings, policy, args, exec)
     },
-    output: {
-      schema: { type: 'string' },
-      render: renderText,
-    },
-    async execute(rawArgs, exec) {
-      try {
-        return await executeSessionGet(ctx, settings, policy, rawArgs, exec)
-      } catch (error) {
-        return toErrorText(error)
-      }
-    },
-  } satisfies ToolDefinition
+  })
+  return withTolerantArguments(definition, (rawArgs) => coerceArguments(parameters, rawArgs))
 }
 
 async function executeSessionList(
   ctx: HostContext,
   settings: ResolvedSettings,
   policy: ResolvedToolPolicy,
-  rawArgs: unknown,
+  args: SessionListArguments,
   exec: ToolExecContext,
 ): Promise<string> {
-  const args = asToolArgs(rawArgs)
   const services = readServices(ctx)
   const controller = requireController(ctx)
 
@@ -200,11 +221,12 @@ async function executeSessionList(
   const archived = new Set(archivedSessionIds(services.workspaces))
   const owners = await readOwnerIndex()
 
-  const workspaceFilter = buildWorkspaceFilter(stringArg(args, 'workspace'), workspaces)
-  const cwdFilter = stringArg(args, 'cwd') === '' ? null : cwdKey(args.cwd)
-  const titleFilter = stringArg(args, 'title_contains').toLowerCase()
-  const ownerFilter = buildOwnerFilter(args.owner)
-  const statusFilter = normalizeStatusFilter(args.status, policy.status)
+  const workspaceFilter = buildWorkspaceFilter(args.workspace ?? '', workspaces)
+  const cwdArg = args.cwd ?? ''
+  const cwdFilter = cwdArg === '' ? null : cwdKey(cwdArg)
+  const titleFilter = (args.title_contains ?? '').toLowerCase()
+  const ownerFilter = buildOwnerFilter(args.owner ?? '')
+  const statusFilter = args.status ?? policy.status
   const limit = integerOption(args.limit, policy.limit, MIN_LIST_LIMIT, MAX_LIST_LIMIT)
   const offset = integerOption(
     args.offset,
@@ -272,11 +294,10 @@ async function executeSessionGet(
   ctx: HostContext,
   settings: ResolvedSettings,
   policy: ResolvedToolPolicy,
-  rawArgs: unknown,
+  args: SessionGetArguments,
   exec: ToolExecContext,
 ): Promise<string> {
-  const args = asToolArgs(rawArgs)
-  const sessionId = stringArg(args, 'session_id')
+  const sessionId = args.session_id ?? ''
   if (sessionId === '') return sessionHubText('session_id is required')
 
   const services = readServices(ctx)
@@ -369,11 +390,11 @@ function sourceKindOf(event: SessionEventView): string {
   return typeof kind === 'string' ? kind : ''
 }
 
+/** The workspaces the `workspace` argument matched, or `null` when it was absent. */
 function buildWorkspaceFilter(
-  raw: unknown,
+  needle: string,
   workspaces: readonly WorkspaceSummary[],
 ): WorkspaceFilter | null {
-  const needle = nonEmptyString(raw)
   if (needle === '') return null
   return {
     matched: workspaces.filter((workspace) => matchesWorkspace(workspace, needle)),
@@ -399,8 +420,7 @@ function passesWorkspaceFilter(
   return workspace !== undefined && filter.matched.includes(workspace)
 }
 
-function buildOwnerFilter(raw: unknown): string {
-  const value = nonEmptyString(raw)
+function buildOwnerFilter(value: string): string {
   if (value === '' || value === OwnerFilter.Any) return OwnerFilter.Any
   return value
 }
@@ -428,38 +448,6 @@ function passesOwnerFilter(creatorId: string, filter: string, callerId: string):
   if (creatorId === '') return false
   if (filter === OwnerFilter.Self) return callerId !== '' && creatorId === callerId
   return creatorId === filter
-}
-
-function normalizeStatusFilter(raw: unknown, fallback: StatusPolicy): StatusFilter {
-  switch (nonEmptyString(raw)) {
-    case StatusFilter.Running:
-      return StatusFilter.Running
-    case StatusFilter.Idle:
-      return StatusFilter.Idle
-    case StatusFilter.Blank:
-      return StatusFilter.Blank
-    case StatusFilter.Archived:
-      return StatusFilter.Archived
-    case StatusFilter.All:
-      return StatusFilter.All
-    default:
-      return statusFilterOf(fallback)
-  }
-}
-
-function statusFilterOf(value: StatusPolicy): StatusFilter {
-  switch (value) {
-    case 'running':
-      return StatusFilter.Running
-    case 'idle':
-      return StatusFilter.Idle
-    case 'blank':
-      return StatusFilter.Blank
-    case 'archived':
-      return StatusFilter.Archived
-    case 'all':
-      return StatusFilter.All
-  }
 }
 
 function statusForFilter(filter: StatusFilter): SessionStatus | undefined {
