@@ -500,6 +500,39 @@ describe('session_get', () => {
     assert.match(text, /^- model: -$/m)
   })
 
+  test('session_get renders the permission preset from the permissions projection', async () => {
+    const ctx = ctxWithItem({
+      projections: { values: { permissions: { currentValue: 'read-only' } } },
+    })
+
+    const text = await runGet({ session_id: 's1' }, ctx)
+
+    assert.match(text, /^- permission: read-only$/m)
+    // The permission line sits right after the model line.
+    assert.ok(text.indexOf('- model:') < text.indexOf('- permission: read-only'))
+    assert.ok(text.indexOf('- permission: read-only') < text.indexOf('- status:'))
+  })
+
+  test('session_get renders "-" for a session without a permission projection', async () => {
+    const text = await runGet({ session_id: 's1' }, ctxWithItem({}))
+
+    assert.match(text, /^- permission: -$/m)
+  })
+
+  test('session_get renders "-" for a non-string permission projection value', async () => {
+    const ctx = ctxWithItem({ projections: { values: { permissions: { currentValue: 42 } } } })
+
+    const text = await runGet({ session_id: 's1' }, ctx)
+
+    assert.match(text, /^- permission: -$/m)
+  })
+
+  test('session_get renders "-" for the permission when no sessionController exists', async () => {
+    const text = await runGet({ session_id: 's1' }, createCtx({ sessionController: undefined }))
+
+    assert.match(text, /^- permission: -$/m)
+  })
+
   test('session_get renders without a sessionController service', async () => {
     const text = await runGet({ session_id: 's1' }, createCtx({ sessionController: undefined }))
 

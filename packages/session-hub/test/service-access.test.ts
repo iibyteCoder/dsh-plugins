@@ -271,7 +271,10 @@ describe('host service access', () => {
       await executeTool(toolByName(createReadTools(ctx as unknown as HostContext, createSettings()), 'session_list'), {}, exec),
     )
 
-    assert.match(text, /^ID\s+TITLE\s+WORKSPACE\s+CWD\s+STATUS\s+MODEL\s+OWNER\s+UPDATED/)
+    assert.match(
+      text,
+      /^ID\s+TITLE\s+WORKSPACE\s+CWD\s+STATUS\s+MODEL\s+PERMISSION\s+OWNER\s+UPDATED/,
+    )
     assert.match(text, /s1\s+Host session\s+Workspace One/)
     assert.match(text, /共 1 个会话（显示 1 个）$/)
   })

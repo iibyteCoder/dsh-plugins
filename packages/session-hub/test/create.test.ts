@@ -64,9 +64,46 @@ interface CreateCalls {
   resolveAgent: string[]
   followup: AgentMessage[]
   steer: AgentMessage[]
+  /** One recorded `/permission` execution. */
+  execute: ExecuteCall[]
+  /** How often the host listing was read (the creator's preset). */
+  list: number
 }
 
-function createCtx() {
+/** One `/permission <preset>` execution as the fake command service saw it. */
+interface ExecuteCall {
+  readonly agent: unknown
+  readonly line: string
+  readonly args: readonly unknown[]
+  readonly signal: unknown
+}
+
+/** The permission presets the fake host advertises. */
+const permissionCatalog = {
+  options: [
+    { value: 'read-only', name: 'Read only' },
+    { value: 'workspace-write', name: 'Workspace write', description: 'Edit the working directory' },
+    { value: 'danger-full-access', name: 'Full access' },
+  ],
+  defaultOptions: [],
+  defaultPreset: 'workspace-write',
+}
+
+/** A settled `/permission` command result, as the host normalizes it. */
+function commandSuccess(text: string): unknown {
+  return { commandId: 'cmd-1', result: { kind: 'success', text } }
+}
+
+interface CreateCtxOptions {
+  /** The preset the calling session reports; omitted means "not listable". */
+  readonly creatorPreset?: string
+  /** What `/permission` settles to; omitted means "no such command". */
+  readonly commandResult?: unknown
+  /** Services to leave out, to model a profile that does not compose them. */
+  readonly without?: readonly string[]
+}
+
+function createCtx(options: CreateCtxOptions = {}) {
   const calls: CreateCalls = {
     create: [],
     rename: [],
@@ -75,6 +112,8 @@ function createCtx() {
     resolveAgent: [],
     followup: [],
     steer: [],
+    execute: [],
+    list: 0,
   }
   const targetAgent = {
     followup: async (message: AgentMessage): Promise<void> => {
@@ -84,7 +123,8 @@ function createCtx() {
       calls.steer.push(message)
     },
   }
-  const ctx = serviceContext({
+  const creatorPreset = options.creatorPreset
+  const services = {
     sessionController: {
       create: async (request: unknown): Promise<{ readonly sessionId?: string }> => {
         calls.create.push(request)
@@ -106,10 +146,40 @@ function createCtx() {
         calls.resolveAgent.push(sessionId)
         return { agent: targetAgent }
       },
+      // The listing row of the calling session: the only place the creator's
+      // permission preset can be read from.
+      list: async (): Promise<unknown> => {
+        calls.list += 1
+        if (creatorPreset === undefined) return { items: [] }
+        return {
+          items: [
+            {
+              sessionId: callerId,
+              projections: { values: { permissions: { currentValue: creatorPreset } } },
+            },
+          ],
+        }
+      },
     },
     workspaceRegistry: { list: async () => workspaces },
-  })
-  return { ctx, calls, targetAgent }
+    permissionPresets: { catalog: () => permissionCatalog },
+    commands: {
+      execute: async (
+        agent: unknown,
+        line: string,
+        args: readonly unknown[],
+        signal: unknown,
+      ): Promise<unknown> => {
+        calls.execute.push({ agent, line, args, signal })
+        return options.commandResult
+      },
+    },
+    agents: { get: () => undefined },
+  }
+
+  for (const name of options.without ?? []) Reflect.deleteProperty(services, name)
+
+  return { ctx: serviceContext(services), calls, targetAgent }
 }
 
 function execWithCwd(cwd?: string): FakeExec {
@@ -504,6 +574,142 @@ describe('session_create', () => {
 
     assert.equal(calls.followup.length, 1)
     assert.match(text, /^- started: 已投递初始任务$/m)
+  })
+
+  // --- permission -----------------------------------------------------------
+
+  test('session_create applies an explicitly requested permission preset', async () => {
+    const { ctx, calls } = createCtx({ commandResult: commandSuccess('preset read-only') })
+
+    const text = await runCreate({ permission_preset: 'read-only' }, ctx)
+
+    assert.equal(calls.execute.length, 1)
+    assert.equal(calls.execute[0]?.line, '/permission read-only')
+    assert.deepEqual(calls.execute[0]?.args, [])
+    assert.ok(calls.execute[0]?.signal instanceof AbortSignal)
+    // An explicit preset wins over inheritance, so the listing is never read.
+    assert.equal(calls.list, 0)
+    assert.match(text, /^- permission: read-only（显式指定）$/m)
+    assert.match(text, /^- started: 已投递初始任务$/m)
+  })
+
+  test('session_create keeps the session when the explicit preset is unknown', async () => {
+    const { ctx, calls } = createCtx({ commandResult: commandSuccess('preset read-only') })
+
+    const text = await runCreate({ permission_preset: 'nope' }, ctx)
+
+    assert.deepEqual(calls.create, [{}])
+    assert.deepEqual(calls.execute, [])
+    assert.match(text, /^已创建会话 new-session$/m)
+    assert.match(
+      text,
+      /^- permission: 失败（unknown preset "nope"；可选项: read-only, workspace-write, danger-full-access）$/m,
+    )
+  })
+
+  test('session_create inherits the creating session permission preset', async () => {
+    const { ctx, calls } = createCtx({
+      creatorPreset: 'read-only',
+      commandResult: commandSuccess('preset read-only'),
+    })
+
+    const text = await runCreate({}, ctx)
+
+    assert.equal(calls.list, 1)
+    assert.equal(calls.execute.length, 1)
+    assert.equal(calls.execute[0]?.line, '/permission read-only')
+    assert.match(text, /^- permission: read-only（继承自创建者会话）$/m)
+  })
+
+  test('session_create does not inherit when permission.inherit is false', async () => {
+    const { ctx, calls } = createCtx({
+      creatorPreset: 'read-only',
+      commandResult: commandSuccess('preset workspace-write'),
+    })
+    const settings = createSettings(
+      {},
+      { permission: { inherit: false, defaultPreset: 'workspace-write' } },
+    )
+
+    const text = await runCreate({}, ctx, defaultExec, settings)
+
+    assert.equal(calls.list, 0)
+    assert.equal(calls.execute.length, 1)
+    assert.equal(calls.execute[0]?.line, '/permission workspace-write')
+    assert.match(text, /^- permission: workspace-write（配置默认）$/m)
+  })
+
+  test('session_create leaves the preset alone when nothing decides it', async () => {
+    const { ctx, calls } = createCtx({ commandResult: commandSuccess('preset read-only') })
+
+    const text = await runCreate({}, ctx)
+
+    assert.equal(calls.list, 1)
+    assert.deepEqual(calls.execute, [])
+    assert.doesNotMatch(text, /^- permission:/m)
+  })
+
+  test('the configured default preset is not used when inheritance applies', async () => {
+    const { ctx, calls } = createCtx({
+      creatorPreset: 'read-only',
+      commandResult: commandSuccess('preset read-only'),
+    })
+    const settings = createSettings({}, { permission: { defaultPreset: 'danger-full-access' } })
+
+    const text = await runCreate({}, ctx, defaultExec, settings)
+
+    assert.equal(calls.execute[0]?.line, '/permission read-only')
+    assert.match(text, /^- permission: read-only（继承自创建者会话）$/m)
+  })
+
+  test('session_create reports a rejected preset without undoing the create', async () => {
+    const { ctx, calls } = createCtx({
+      creatorPreset: 'read-only',
+      commandResult: { commandId: 'cmd-1', result: { kind: 'error', text: 'unknown preset "read-only"' } },
+    })
+
+    const text = await runCreate({ title: 'Build the thing' }, ctx)
+
+    assert.deepEqual(calls.create, [{}])
+    assert.deepEqual(calls.rename, [{ sessionId: 'new-session', title: 'Build the thing' }])
+    assert.match(text, /^已创建会话 new-session$/m)
+    assert.match(text, /^- title: Build the thing$/m)
+    assert.match(text, /^- permission: 失败（unknown preset "read-only"）$/m)
+    assert.match(text, /^- started: 已投递初始任务$/m)
+  })
+
+  test('session_create reports a missing /permission command', async () => {
+    const { ctx, calls } = createCtx({ creatorPreset: 'read-only' })
+
+    const text = await runCreate({}, ctx)
+
+    // The host resolves no command for the line, which session-hub reports.
+    assert.equal(calls.execute.length, 1)
+    assert.match(text, /^已创建会话 new-session$/m)
+    assert.match(text, /^- permission: 失败（the host offers no \/permission command）$/m)
+  })
+
+  test('session_create reports a profile without a command registry', async () => {
+    const { ctx } = createCtx({ creatorPreset: 'read-only', without: ['commands'] })
+
+    const text = await runCreate({}, ctx)
+
+    assert.match(text, /^已创建会话 new-session$/m)
+    assert.match(text, /^- permission: 失败（the host offers no \/permission command）$/m)
+  })
+
+  test('session_create reports a permission failure when no agent is available', async () => {
+    const { ctx, calls } = createCtx({ creatorPreset: 'read-only' })
+    ctx.sessionController.resolveAgent = async () => ({ error: { code: 'session/not-found', message: 'gone' } })
+
+    const text = await runCreate({}, ctx)
+
+    assert.deepEqual(calls.execute, [])
+    assert.match(text, /^已创建会话 new-session$/m)
+    assert.match(
+      text,
+      /^- permission: 失败（session "new-session" has no live agent to run a command against）$/m,
+    )
   })
 
   test('allowTitle: false removes the parameter and ignores a supplied title', async () => {

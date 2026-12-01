@@ -54,17 +54,51 @@ interface ManageCalls {
   modelCatalog: number
   archiveSession: unknown[]
   unarchiveSession: unknown[]
+  /** One recorded `/permission <preset>` execution. */
+  execute: ExecuteCall[]
 }
 
-function createCtx() {
+/** One `/permission <preset>` execution as the fake command service saw it. */
+interface ExecuteCall {
+  readonly agent: unknown
+  readonly line: string
+  readonly args: readonly unknown[]
+  readonly signal: unknown
+}
+
+/** The permission presets the fake host advertises. */
+const permissionCatalog = {
+  options: [
+    { value: 'read-only', name: 'Read only' },
+    { value: 'workspace-write', name: 'Workspace write' },
+    { value: 'danger-full-access', name: 'Full access' },
+  ],
+  defaultOptions: [],
+  defaultPreset: 'workspace-write',
+}
+
+/** A settled `/permission` command result, as the host normalizes it. */
+function commandSuccess(text: string): unknown {
+  return { commandId: 'cmd-1', result: { kind: 'success', text } }
+}
+
+interface ManageCtxOptions {
+  /** What `/permission` settles to; omitted means "no such command". */
+  readonly commandResult?: unknown
+  /** Services to leave out, to model a profile that does not compose them. */
+  readonly without?: readonly string[]
+}
+
+function createCtx(options: ManageCtxOptions = {}) {
   const calls: ManageCalls = {
     rename: [],
     selectModel: [],
     modelCatalog: 0,
     archiveSession: [],
     unarchiveSession: [],
+    execute: [],
   }
-  const ctx = serviceContext({
+  const services = {
     sessionController: {
       rename: async (request: unknown): Promise<unknown> => {
         calls.rename.push(request)
@@ -78,6 +112,10 @@ function createCtx() {
         calls.modelCatalog += 1
         return catalog
       },
+      // A permission change resumes the session when no live agent exists.
+      resolveAgent: async (sessionId: string): Promise<unknown> => ({
+        agent: { id: `agent-of-${sessionId}` },
+      }),
     },
     workspaceController: {
       archiveSession: async (request: unknown): Promise<unknown> => {
@@ -89,8 +127,24 @@ function createCtx() {
         return {}
       },
     },
-  })
-  return { ctx, calls }
+    permissionPresets: { catalog: () => permissionCatalog },
+    commands: {
+      execute: async (
+        agent: unknown,
+        line: string,
+        args: readonly unknown[],
+        signal: unknown,
+      ): Promise<unknown> => {
+        calls.execute.push({ agent, line, args, signal })
+        return options.commandResult
+      },
+    },
+    agents: { get: () => undefined },
+  }
+
+  for (const name of options.without ?? []) Reflect.deleteProperty(services, name)
+
+  return { ctx: serviceContext(services), calls }
 }
 
 // The existing authorization tests describe the non-owned confirmation policy;
@@ -357,6 +411,104 @@ describe('session_update / close / open', () => {
     assert.equal(
       text,
       ['已更新会话 target', '- title: Renamed', '- model: 失败（select denied）'].join('\n'),
+    )
+  })
+
+  // --- session_update permission --------------------------------------------
+
+  test('session_update switches the permission preset through /permission', async () => {
+    await recordOwner('target', callerId)
+    const { ctx, calls } = createCtx({ commandResult: commandSuccess('preset read-only') })
+
+    const text = await run('session_update', { session_id: 'target', permission_preset: 'read-only' }, ctx)
+
+    assert.equal(calls.execute.length, 1)
+    assert.equal(calls.execute[0]?.line, '/permission read-only')
+    assert.deepEqual(calls.execute[0]?.args, [])
+    assert.ok(calls.execute[0]?.signal instanceof AbortSignal)
+    assert.deepEqual(calls.rename, [])
+    assert.equal(text, ['已更新会话 target', '- permission: read-only'].join('\n'))
+  })
+
+  test('session_update rejects an unknown permission preset before any other change', async () => {
+    await recordOwner('target', callerId)
+    const { ctx, calls } = createCtx({ commandResult: commandSuccess('preset read-only') })
+
+    const text = await run(
+      'session_update',
+      { session_id: 'target', title: 'Renamed', permission_preset: 'nope', provider: 'p1', model: 'model-a' },
+      ctx,
+    )
+
+    assert.equal(
+      text,
+      'session-hub: unknown preset "nope"；可选项: read-only, workspace-write, danger-full-access',
+    )
+    assert.deepEqual(calls.execute, [])
+    assert.deepEqual(calls.rename, [])
+    assert.deepEqual(calls.selectModel, [])
+  })
+
+  test('session_update reports both the title and the permission change', async () => {
+    await recordOwner('target', callerId)
+    const { ctx, calls } = createCtx({ commandResult: commandSuccess('preset workspace-write') })
+
+    const text = await run(
+      'session_update',
+      { session_id: 'target', title: 'Renamed', permission_preset: 'workspace-write' },
+      ctx,
+    )
+
+    assert.equal(calls.execute[0]?.line, '/permission workspace-write')
+    assert.equal(
+      text,
+      ['已更新会话 target', '- title: Renamed', '- permission: workspace-write'].join('\n'),
+    )
+  })
+
+  test('session_update keeps the successful changes when the preset is rejected', async () => {
+    await recordOwner('target', callerId)
+    const { ctx, calls } = createCtx({
+      commandResult: { commandId: 'cmd-1', result: { kind: 'error', text: 'preset is locked' } },
+    })
+
+    const text = await run(
+      'session_update',
+      { session_id: 'target', title: 'Renamed', permission_preset: 'read-only' },
+      ctx,
+    )
+
+    assert.deepEqual(calls.rename, [{ sessionId: 'target', title: 'Renamed' }])
+    assert.equal(
+      text,
+      ['已更新会话 target', '- title: Renamed', '- permission: 失败（preset is locked）'].join('\n'),
+    )
+  })
+
+  test('session_update reports a profile without a command registry', async () => {
+    await recordOwner('target', callerId)
+    const { ctx, calls } = createCtx({ without: ['commands'] })
+
+    const text = await run('session_update', { session_id: 'target', permission_preset: 'read-only' }, ctx)
+
+    assert.deepEqual(calls.execute, [])
+    assert.equal(
+      text,
+      ['已更新会话 target', '- permission: 失败（the host offers no /permission command）'].join('\n'),
+    )
+  })
+
+  test('session_update reports a permission failure when no agent is available', async () => {
+    await recordOwner('target', callerId)
+    const { ctx, calls } = createCtx({ commandResult: commandSuccess('preset read-only') })
+    ctx.sessionController.resolveAgent = async () => ({ error: { message: 'gone' } })
+
+    const text = await run('session_update', { session_id: 'target', permission_preset: 'read-only' }, ctx)
+
+    assert.deepEqual(calls.execute, [])
+    assert.equal(
+      text,
+      ['已更新会话 target', '- permission: 失败（session "target" has no live agent to run a command against）'].join('\n'),
     )
   })
 

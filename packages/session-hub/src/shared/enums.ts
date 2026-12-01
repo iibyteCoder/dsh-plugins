@@ -69,6 +69,24 @@ export enum WaitOutcome {
   NotFound = 'not-found',
 }
 
+/**
+ * Where a newly created session's permission preset came from.
+ *
+ * The four values are the four answers to "why does the new session have this
+ * preset?", so the create result can explain the choice instead of only naming
+ * it. `Unspecified` means the plugin did not touch the preset at all.
+ */
+export enum PermissionSource {
+  /** The `permission_preset` tool argument named the preset. */
+  Explicit = 'explicit',
+  /** Copied from the session that created the new one. */
+  Inherited = 'inherited',
+  /** Taken from the configured `permission.defaultPreset`. */
+  Default = 'default',
+  /** Nothing applies; the host's own default stays in charge. */
+  Unspecified = 'unspecified',
+}
+
 /** The `source.kind` carried by a relayed agent message. */
 export enum MessageKind {
   AgentMessage = 'agent-message',
@@ -99,6 +117,8 @@ export enum HostService {
   Sessions = 'sessions',
   Agents = 'agents',
   SessionQuery = 'sessionQuery',
+  Commands = 'commands',
+  PermissionPresets = 'permissionPresets',
 }
 
 /** The `owner` filter sentinel values of `session_list`; any other value is a session id. */

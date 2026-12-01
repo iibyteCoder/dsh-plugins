@@ -55,6 +55,7 @@ describe('plugin entry', () => {
     assert.deepEqual(Config({}), {
       tools: {},
       ownership: { record: true },
+      permission: { inherit: true, defaultPreset: '' },
       filters: {
         allowWorkspaces: [],
         denyWorkspaces: [],

@@ -11,6 +11,7 @@ import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { ResolvedSettings, ResolvedToolPolicy, StatusPolicy } from '../config/resolve.js'
 import { renderSessionDetail, renderSessionList, renderText } from '../format/renders.js'
 import { readOwnerIndex } from '../host/owner-index.js'
+import { currentPresetOf } from '../host/permission.js'
 import {
   archivedSessionIds,
   cwdKey,
@@ -249,6 +250,7 @@ async function executeSessionList(
       cwd,
       status,
       model: sessionModel(item),
+      permission: currentPresetOf(item),
       owner: ownerLabel(ownerId, callerId),
       updatedAt: sessionUpdatedAt(item),
     })
@@ -328,6 +330,7 @@ async function executeSessionGet(
     agentPreset: header.agentPreset ?? header.agentPresetId,
     status: state.status,
     model: state.model,
+    permission: state.permission,
     owner: ownerLabel(ownerId, callerId),
     recentMessages,
   }

@@ -12,6 +12,7 @@ import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { ResolvedSettings, ResolvedToolPolicy } from '../config/resolve.js'
 import { authorizeTarget } from '../domain/authorization.js'
 import { resolveModelSelection } from '../domain/model-selection.js'
+import { permissionOutcome, unknownPresetMessage } from '../domain/permission.js'
 import {
   renderClosed,
   renderModelSelection,
@@ -19,14 +20,16 @@ import {
   renderText,
   renderUpdated,
 } from '../format/renders.js'
+import { applyPermissionPreset, isKnownPreset, readPermissionCatalog } from '../host/permission.js'
 import { requireController, requireWorkspaceController } from '../host/services.js'
 import { asToolArgs, stringArg } from '../shared/args.js'
-import { ErrorCode, ToolName } from '../shared/enums.js'
+import { ErrorCode, PermissionSource, ToolName } from '../shared/enums.js'
 import { errorMessage, sessionHubError, sessionHubText, toErrorText } from '../shared/errors.js'
 import { callerIdOf } from '../shared/exec.js'
 import type {
   HostContext,
   ModelChangeView,
+  PermissionOutcome,
   TitleChangeView,
   ToolArgs,
   ToolExecContext,
@@ -34,7 +37,7 @@ import type {
 } from '../shared/types.js'
 
 const SESSION_UPDATE_DESCRIPTION =
-  'Update an existing DeepSeek Harness session: rename it and/or select its model.'
+  'Update an existing DeepSeek Harness session: rename it, select its model and/or switch its permission preset.'
 
 const SESSION_CLOSE_DESCRIPTION = [
   'Close a DeepSeek Harness session by archiving it and stopping its activity.',
@@ -75,6 +78,10 @@ function createSessionUpdateTool(ctx: HostContext, policy: ResolvedToolPolicy): 
     reasoning_effort: {
       type: 'string',
       description: 'Reasoning effort for the selected model. Requires model.',
+    },
+    permission_preset: {
+      type: 'string',
+      description: 'Permission preset to switch the session to (see the host /permission command).',
     },
   }
   addConfirmProperty(properties, policy.confirm, 'update')
@@ -206,8 +213,19 @@ async function executeSessionUpdate(
   if (denial !== null) return denial
 
   const title = stringArg(args, 'title')
+  const preset = stringArg(args, 'permission_preset')
+  const wantsPermission = preset !== ''
   const wantsModel = hasModelRequest(args)
-  if (title === '' && !wantsModel) return sessionHubText('nothing to update')
+  if (title === '' && !wantsModel && !wantsPermission) return sessionHubText('nothing to update')
+
+  // A permission preset is validated before anything is applied: an unknown
+  // name must not leave a rename or a model change behind it.
+  if (wantsPermission) {
+    const catalog = readPermissionCatalog(ctx)
+    if (!isKnownPreset(catalog, preset)) {
+      return sessionHubText(unknownPresetMessage(catalog, preset))
+    }
+  }
 
   // Resolve the model before applying anything: a resolution failure must not
   // leave a half-applied update behind. Resolution performs no side effects.
@@ -216,7 +234,7 @@ async function executeSessionUpdate(
 
   // A model-only request with an unresolvable model has no successful change
   // to report, so surface the resolution error verbatim.
-  if (title === '' && modelError !== null) return modelError
+  if (title === '' && !wantsPermission && modelError !== null) return modelError
 
   let titleChange: TitleChangeView | undefined
   if (title !== '') {
@@ -245,10 +263,19 @@ async function executeSessionUpdate(
     }
   }
 
+  // Each change is independent: a rejected preset still reports the title and
+  // model outcomes that did succeed.
+  let permission: PermissionOutcome | undefined
+  if (wantsPermission) {
+    const applied = await applyPermissionPreset(ctx, sessionId, preset, exec.signal)
+    permission = permissionOutcome({ source: PermissionSource.Explicit, preset }, applied)
+  }
+
   const view: UpdatedSessionView = {
     sessionId,
     ...(titleChange === undefined ? {} : { title: titleChange }),
     ...(modelChange === undefined ? {} : { model: modelChange }),
+    ...(permission === undefined ? {} : { permission }),
   }
   return renderUpdated(view)
 }

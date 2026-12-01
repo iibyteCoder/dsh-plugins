@@ -171,14 +171,18 @@ describe('session_list', () => {
   test('session_list returns every session by default', async () => {
     const text = await runList({})
 
-    assert.match(text, /^ID\s+TITLE\s+WORKSPACE\s+CWD\s+STATUS\s+MODEL\s+OWNER\s+UPDATED/)
-    // The MODEL column shows the model id; the provider belongs to session_get.
     assert.match(
       text,
-      /s1\s+Fix login bug\s+Alpha Workspace\s+.*\s+running\s+deepseek-chat\s+-\s+\d{4}-\d{2}-\d{2} \d{2}:\d{2}/,
+      /^ID\s+TITLE\s+WORKSPACE\s+CWD\s+STATUS\s+MODEL\s+PERMISSION\s+OWNER\s+UPDATED/,
     )
-    assert.match(text, /s2\s+Beta scratch\s+-\s+.*\s+blank\s+deepseek-reasoner\s+-/)
-    assert.match(text, /s3\s+Docs update\s+Alpha Workspace\s+.*\s+idle\s+-/)
+    // The MODEL column shows the model id; the provider belongs to session_get.
+    // These fixtures carry no permission projection, so PERMISSION renders `-`.
+    assert.match(
+      text,
+      /s1\s+Fix login bug\s+Alpha Workspace\s+.*\s+running\s+deepseek-chat\s+-\s+-\s+\d{4}-\d{2}-\d{2} \d{2}:\d{2}/,
+    )
+    assert.match(text, /s2\s+Beta scratch\s+-\s+.*\s+blank\s+deepseek-reasoner\s+-\s+-/)
+    assert.match(text, /s3\s+Docs update\s+Alpha Workspace\s+.*\s+idle\s+-\s+-\s+-/)
     assert.match(text, /共 3 个会话（显示 3 个）$/)
   })
 
@@ -245,7 +249,7 @@ describe('session_list', () => {
 
     const text = await runList({ owner: 'self' })
 
-    assert.match(text, /s2\s+Beta scratch\s+-\s+.*\s+blank\s+deepseek-reasoner\s+self/)
+    assert.match(text, /s2\s+Beta scratch\s+-\s+.*\s+blank\s+deepseek-reasoner\s+-\s+self/)
     assert.doesNotMatch(text, /s1/)
     assert.doesNotMatch(text, /s3/)
     assert.match(text, /共 1 个会话（显示 1 个）$/)
@@ -317,7 +321,7 @@ describe('session_list', () => {
     // `owner` stays the recorded fact, so a subagent child renders `-`.
     assert.ok(childRow !== undefined, 'the subagent child must be listed')
     assert.doesNotMatch(childRow, /self/)
-    assert.match(childRow, /idle\s+-\s+-\s+-$/)
+    assert.match(childRow, /idle\s+-\s+-\s+-\s+-$/)
   })
 
   test('owner: <session id> matches recorded and parent-derived children', async () => {
@@ -412,6 +416,57 @@ describe('session_list', () => {
     const text = await runList({}, ctx)
 
     assert.match(text, /s1\s+Bad model\s+.*\s+idle\s+-\s+-/)
+  })
+
+  // --- permission column ----------------------------------------------------
+
+  test('session_list renders the PERMISSION column from the permissions projection', async () => {
+    const ctx = createCtx({
+      sessionController: {
+        list: async () => ({
+          items: [
+            {
+              sessionId: 's1',
+              cwd: alphaDir,
+              projections: {
+                values: { title: 'Read only', permissions: { currentValue: 'read-only' } },
+              },
+            },
+            {
+              sessionId: 's2',
+              cwd: alphaDir,
+              projections: { values: { title: 'No projection' } },
+            },
+          ],
+        }),
+      },
+    })
+
+    const text = await runList({}, ctx)
+
+    // The preset sits between MODEL and OWNER: `read-only` then the owner dash.
+    assert.match(text, /s1\s+Read only\s+.*\s+idle\s+-\s+read-only\s+-/)
+    assert.match(text, /s2\s+No projection\s+.*\s+idle\s+-\s+-\s+-/)
+  })
+
+  test('session_list renders "-" for a non-string permission projection value', async () => {
+    const ctx = createCtx({
+      sessionController: {
+        list: async () => ({
+          items: [
+            {
+              sessionId: 's1',
+              cwd: alphaDir,
+              projections: { values: { title: 'Bad permission', permissions: { currentValue: 42 } } },
+            },
+          ],
+        }),
+      },
+    })
+
+    const text = await runList({}, ctx)
+
+    assert.match(text, /s1\s+Bad permission\s+.*\s+idle\s+-\s+-\s+-/)
   })
 
   test('session_list shows the model id only, never the provider', async () => {

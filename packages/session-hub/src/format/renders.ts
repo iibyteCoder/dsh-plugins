@@ -6,13 +6,14 @@
  */
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 
-import { ErrorCode, SessionEventKind, WaitOutcome } from '../shared/enums.js'
+import { ErrorCode, PermissionSource, SessionEventKind, WaitOutcome } from '../shared/enums.js'
 import { sessionHubError } from '../shared/errors.js'
 import { MAX_RECENT_MESSAGE_CHARS, MAX_REPLY_CHARS, SEARCH_SNIPPET_CHARS } from '../shared/limits.js'
 import type {
   CreatedSessionView,
   ModelChangeView,
   ModelSelection,
+  PermissionOutcome,
   SearchView,
   SessionDetail,
   SessionListView,
@@ -22,7 +23,25 @@ import type {
 } from '../shared/types.js'
 import { formatTable, formatTime, truncateText } from './text.js'
 
-const LIST_HEADER = ['ID', 'TITLE', 'WORKSPACE', 'CWD', 'STATUS', 'MODEL', 'OWNER', 'UPDATED']
+const LIST_HEADER = [
+  'ID',
+  'TITLE',
+  'WORKSPACE',
+  'CWD',
+  'STATUS',
+  'MODEL',
+  'PERMISSION',
+  'OWNER',
+  'UPDATED',
+]
+
+/** How a create result explains *why* the new session got its preset. */
+const PERMISSION_SOURCE_LABELS: Readonly<Record<PermissionSource, string>> = {
+  [PermissionSource.Explicit]: '显式指定',
+  [PermissionSource.Inherited]: '继承自创建者会话',
+  [PermissionSource.Default]: '配置默认',
+  [PermissionSource.Unspecified]: '',
+}
 
 const SEARCH_HEADER = ['ID', 'TITLE', 'SNIPPET']
 
@@ -44,6 +63,7 @@ export function renderSessionList(view: SessionListView): string {
     row.cwd === '' ? '-' : row.cwd,
     row.status,
     row.model === '' ? '-' : row.model,
+    row.permission === '' ? '-' : row.permission,
     row.owner,
     formatTime(row.updatedAt),
   ])
@@ -104,6 +124,7 @@ export function renderSessionDetail(detail: SessionDetail): string {
     `- origin: ${displayValue(detail.origin)}`,
     `- agentPreset: ${displayValue(detail.agentPreset)}`,
     `- model: ${displayValue(detail.model)}`,
+    `- permission: ${displayValue(detail.permission)}`,
     `- status: ${detail.status}`,
     `- owner: ${detail.owner}`,
   ]
@@ -191,6 +212,7 @@ export function renderCreated(view: CreatedSessionView): string {
   ]
   appendTitle(lines, view.title)
   appendModel(lines, view.model, (error) => `失败（${error}）`)
+  appendPermission(lines, view.permission, true)
   lines.push(`- started: ${view.started}`)
   return lines.join('\n')
 }
@@ -200,6 +222,7 @@ export function renderUpdated(view: UpdatedSessionView): string {
   const lines = [`已更新会话 ${view.sessionId}`]
   appendTitle(lines, view.title)
   appendModel(lines, view.model, (error) => `失败（${error}）`)
+  appendPermission(lines, view.permission, false)
   return lines.join('\n')
 }
 
@@ -223,6 +246,29 @@ function appendModel(
     return
   }
   if (change.error !== undefined) lines.push(`- model: ${failure(change.error)}`)
+}
+
+/**
+ * The permission line of a create/update result.
+ *
+ * `explainSource` adds the decision source, which a create result needs because
+ * an inherited preset is otherwise indistinguishable from a configured one. An
+ * update result is always the caller's own explicit request, so it does not.
+ * A failed apply keeps its reason: the session still exists, so the call only
+ * looks successful when the failure is visible.
+ */
+function appendPermission(
+  lines: string[],
+  outcome: PermissionOutcome | undefined,
+  explainSource: boolean,
+): void {
+  if (outcome === undefined) return
+  if (!outcome.applied) {
+    lines.push(`- permission: 失败（${outcome.error ?? ''}）`)
+    return
+  }
+  const label = explainSource ? PERMISSION_SOURCE_LABELS[outcome.source] : ''
+  lines.push(label === '' ? `- permission: ${outcome.preset}` : `- permission: ${outcome.preset}（${label}）`)
 }
 
 function displayValue(value: unknown): string {

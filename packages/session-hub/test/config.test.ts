@@ -83,6 +83,7 @@ describe('config', () => {
     assert.deepEqual(Config({}), {
       tools: {},
       ownership: { record: true },
+      permission: { inherit: true, defaultPreset: '' },
       filters: {
         allowWorkspaces: [],
         denyWorkspaces: [],
@@ -291,5 +292,32 @@ describe('config', () => {
     for (const filters of ['no', 1, []]) {
       assert.deepEqual(resolveSettings({ filters }).filters, DEFAULT_SETTINGS.filters)
     }
+  })
+
+  test('permission settings are resolved on their own', () => {
+    const settings = resolveSettings({
+      permission: { inherit: false, defaultPreset: '  read-only  ' },
+    })
+
+    assert.deepEqual(settings.permission, { inherit: false, defaultPreset: 'read-only' })
+  })
+
+  test('invalid permission values fall back to the per-field defaults', () => {
+    for (const permission of ['no', 1, []]) {
+      assert.deepEqual(resolveSettings({ permission }).permission, {
+        inherit: true,
+        defaultPreset: '',
+      })
+    }
+    assert.deepEqual(
+      resolveSettings({ permission: { inherit: 'yes', defaultPreset: 42 } }).permission,
+      { inherit: true, defaultPreset: '' },
+    )
+  })
+
+  test('a configured default preset does not change inheritance', () => {
+    const settings = resolveSettings({ permission: { defaultPreset: 'read-only' } })
+
+    assert.deepEqual(settings.permission, { inherit: true, defaultPreset: 'read-only' })
   })
 })

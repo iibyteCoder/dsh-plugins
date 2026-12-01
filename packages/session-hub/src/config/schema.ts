@@ -36,10 +36,17 @@ export interface ToolPolicyValues {
   replyMaxChars: number
 }
 
+/** Validated output of {@link PermissionConfig}. */
+export interface PermissionConfigValues {
+  inherit: boolean
+  defaultPreset: string
+}
+
 /** Validated output of {@link Config}. */
 export interface ConfigValues {
   tools: Record<string, ToolPolicyValues>
   ownership: { record: boolean }
+  permission: PermissionConfigValues
   filters: {
     allowWorkspaces: string[]
     denyWorkspaces: string[]
@@ -70,10 +77,27 @@ export const ToolPolicy: Schemastery<any, ToolPolicyValues> = z.object({
   replyMaxChars: z.number().step(1).min(1).max(10000).default(2000),
 })
 
+/**
+ * Whether a new session inherits the creating session's permission preset.
+ *
+ * `inherit` copies the caller's current preset, which is what makes a nested
+ * session start with the authority its creator already had. `defaultPreset`
+ * is the fallback when inheritance is off or the caller's preset cannot be
+ * read; an empty name means the plugin does not touch the preset at all, so the
+ * host's own default stays in charge. The preset names themselves are dynamic,
+ * so `defaultPreset` is an open string validated against the host catalog at
+ * call time rather than an enum here.
+ */
+export const PermissionConfig: Schemastery<any, PermissionConfigValues> = z.object({
+  inherit: z.boolean().default(true),
+  defaultPreset: z.string().default(''),
+})
+
 /** The whole plugin config; an absent field always falls back to its default. */
 export const Config: Schemastery<any, ConfigValues> = z.object({
   tools: z.dict(ToolPolicy).default({}),
   ownership: z.object({ record: z.boolean().default(true) }).default({}),
+  permission: PermissionConfig.default({}),
   filters: z.object({
     allowWorkspaces: z.array(z.string()).default([]),
     denyWorkspaces: z.array(z.string()).default([]),

@@ -8,8 +8,8 @@ DeepSeek Harness（DSH）的跨会话工具插件：查看、创建、管理会�
 
 插件向宿主注册 10 个工具，覆盖三类能力：
 
-- **查看**：列出会话（workspace、cwd、状态、模型、所有者），读取单个会话的元数据与最近消息，按正文搜索会话。
-- **管理**：创建会话、修改标题、切换模型、归档关闭、恢复归档。
+- **查看**：列出会话（workspace、cwd、状态、模型、权限预设、所有者），读取单个会话的元数据与最近消息，按正文搜索会话。
+- **管理**：创建会话、修改标题、切换模型、切换权限预设、归档关闭、恢复归档。
 - **通信**：向其它会话投递消息（不唤醒）、请求目标立即处理消息（空闲 followup / 运行中 steer）、等待目标空闲并取回最新回复。
 
 每个工具都有独立的细粒度策略（`scope` / `targets` / `confirm` / `allowSelf` / `limit` …），在目标 profile 的 `cordis.patch.yml` 中配置；未配置时使用下表的历史默认行为。
@@ -60,6 +60,9 @@ DeepSeek Harness（DSH）的跨会话工具插件：查看、创建、管理会�
         replyMaxChars: 4000
     ownership:
       record: true
+    permission:
+      inherit: true           # 新会话继承创建者会话当前的权限预设
+      defaultPreset: ''       # 继承不可用时用哪个；'' 表示不干预，交回宿主默认
     filters:
       denyWorkspaces: ["scratch", "tmux"]
       allowSessions: []
@@ -96,6 +99,21 @@ DeepSeek Harness（DSH）的跨会话工具插件：查看、创建、管理会�
 
 数值字段还有各工具自己的运行上限：`session_search.limit` 最多 50（后端只取一页），`session_list.limit` 最多 200，`recent` 最多 50。
 
+### 会话权限预设
+
+`permission` 是全局配置（不在 `tools` 下），只影响**新建**会话的初始权限：
+
+| 字段 | 取值 | 默认 | 作用 |
+| --- | --- | --- | --- |
+| `inherit` | boolean | `true` | 创建时继承调用方会话当前的权限预设 |
+| `defaultPreset` | 预设名字符串 | `''` | 继承不可用时使用的预设；`''` 表示不干预 |
+
+- 优先级：`session_create` 的 `permission_preset` 参数（显式指定）> 继承调用方会话（`inherit: true` 且能读到调用方预设）> `defaultPreset` > 都不适用（不干预，新会话保持宿主默认）。
+- 预设名是**运行时动态**的，来自宿主 `@deepseek-ai/dsh-permission-presets` 的目录（当前为 `read-only` / `workspace-write` / `danger-full-access` / `auto`）。插件不写死枚举，每次创建/更新都重新读取目录；`defaultPreset` 也按调用时校验，不合法时该次创建只报错、不改变新会话。
+- 应用通道是宿主命令 `/permission <preset>`（与 UI 切换预设同一条路径），因此权限变更同样写入会话事件、遵守宿主的审批策略。
+- `session_create` 结果行的文案区分来源：`- permission: <preset>（显式指定）`、`（继承自创建者会话）`、`（配置默认）`；都不适用时不出现该行。
+- 任何权限失败都不影响创建本身：新会话照常创建，失败原因写在 `- permission: 失败（...）` 行。
+
 ### 每工具默认行为
 
 未配置时，各工具等价于：
@@ -113,6 +131,8 @@ DeepSeek Harness（DSH）的跨会话工具插件：查看、创建、管理会�
 | `session_wake` | enabled，`targets: any`，`confirm: never`，`allowSelf: false`，`allowArchived: false`，`whenRunning: steer`，`attribution: true` |
 | `session_wait` | enabled，`timeoutMaxMs: 120000`，`reply: true`，`replyMaxChars: 2000` |
 | `ownership.record` | `true` |
+| `permission.inherit` | `true` |
+| `permission.defaultPreset` | `''`（不干预） |
 | `filters` | 全空 |
 
 ### 语义细节
@@ -130,6 +150,8 @@ DeepSeek Harness（DSH）的跨会话工具插件：查看、创建、管理会�
 - **`whenRunning`**：`steer`（默认）在目标下一步插入消息；`queue` 走 `followup`，排队到下一轮。空闲目标始终 `followup`。
 - **`wait.timeoutMaxMs`**：既是默认等待预算，也是单次上限；`timeout_ms` 会被夹到 `1000..timeoutMaxMs`。`reply: false` 时完全不读目标日志；`replyMaxChars` 控制返回回复的截断长度。
 - **`ownership.record`**：`false` 时 `session_create` 不写 `owners.json`，返回 `- owner: 未记录（ownership.record 已关闭）`。
+- **`permission`**：见上文「会话权限预设」。`session_update` 的 `permission_preset` 只作用于该次调用，不受 `permission.inherit` / `defaultPreset` 影响（inherit 只用于创建）。
+- **权限的显示口径**：`session_list` 的 `PERMISSION` 列与 `session_get` 的 `- permission:` 都读宿主 `permissions` 投影的 `currentValue`（沙箱模式下限 + 审批策略折叠成的一个预设名），读不到时显示 `-`；该列只显示、不支持过滤。
 
 ## 工具
 
@@ -139,8 +161,8 @@ DeepSeek Harness（DSH）的跨会话工具插件：查看、创建、管理会�
 | --- | --- | --- | --- |
 | `session_list` | `workspace`（id/标题/路径）、`cwd`、`title_contains`、`owner`（`self`/`any`/会话 id，默认 `any`）、`status`（枚举，默认取配置）、`limit`（默认取配置，最大 200）、`offset`（默认 0，跳过多少条） | 否 | 不需要 |
 | `session_get` | `session_id`（必填）、`include_recent`（默认取配置，0–50） | 否 | 不需要 |
-| `session_create` | `message`（默认必填）、`workspace` 或 `cwd`（互斥）、`title`、`agent_preset`、`model`、`provider`、`reasoning_effort` | 是（创建即启动） | 不需要 |
-| `session_update` | `session_id`（必填）、`title`、`model`、`provider`、`reasoning_effort`、`confirm`（按策略出现） | 否 | `never` |
+| `session_create` | `message`（默认必填）、`workspace` 或 `cwd`（互斥）、`title`、`agent_preset`、`model`、`provider`、`reasoning_effort`、`permission_preset`（默认继承调用方） | 是（创建即启动） | 不需要 |
+| `session_update` | `session_id`（必填）、`title`、`model`、`provider`、`reasoning_effort`、`permission_preset`、`confirm`（按策略出现） | 否 | `never` |
 | `session_close` | `session_id`（必填）、`confirm`（按策略出现） | 停止活动（归档） | `never` |
 | `session_open` | `session_id`（必填）、`confirm`（按策略出现） | 否（仅恢复归档） | `never` |
 | `session_send` | `session_id`、`message`（均必填）、`confirm`（按策略出现） | 否（inject） | `never` |
@@ -160,6 +182,10 @@ DeepSeek Harness（DSH）的跨会话工具插件：查看、创建、管理会�
 - `session_get` 只统计 user / assistant 消息，每条截断 500 字符。无文本的消息按内容渲染：有 `tool-call` 块时显示 `(工具调用: <工具名>[, ...])`（按出现顺序），只有 `reasoning` 块时显示 `(仅推理内容)`，两者都没有才显示 `(无文本内容)`。
 - `session_get` 通过 `sessions`（live 会话）或 `sessionQuery.observeSession`（cold 会话）读取会话头与事件；读取失败返回 `session-hub: GET_FAILED: <原始错误>`，不再把任何失败都伪装成 `not found`。
 - 模型来自宿主的 `modelSelection` 投影，形状为 `{ lastUsed, pending }`：先取 `lastUsed`，为空再取 `pending`，模型不是非空字符串时视为“没有模型”。`session_list` 的 MODEL 列只显示模型 id（没有则 `-`）；`session_get` 显示 `- model: <provider>/<model>`，投影里没有 provider 时只显示模型 id，两者都没有时显示 `-`。
+- 权限预设来自宿主的 `permissions` 投影：wire 层只暴露 `{ currentValue }`，所以 `session_list` 的 PERMISSION 列（位置在 MODEL 之后、OWNER 之前）与 `session_get` 的 `- permission:` 都只显示该预设名，读不到时为 `-`。冷会话也能从列表行读到，不需要加载 agent。
+- `session_create` 的权限变更发生在 rename / 选模型之后、投递初始任务之前：新会话不会在“非预期权限”下跑第一轮。`permission_preset` 指定的名字不在宿主目录中时，创建照常成功，只是该行渲染为 `- permission: 失败（unknown preset "<name>"；可选项: ...）`，且不执行任何权限变更。
+- `session_update` 的权限变更与 title / model 互不干扰，各占一行；`permission_preset` 未知时直接返回 `session-hub: unknown preset ...`，不执行其它变更（不 rename、不选模型）。
+- `/permission` 命令或 `permissionPresets` 服务未挂载的 profile 里，创建仍成功、更新仍返回其它变更结果，权限行渲染为 `- permission: 失败（the host offers no /permission command）`。
 - 会话状态只有一条判定规则：`archived` > `running` > `blank` > `idle`；列表里找不到该会话时才回落到 live agent 状态，仍无信息则是 `unknown`。`session_list` 与 `session_get` 共用该规则，所以同一会话在两处的状态必然一致——`blank`（创建后从未运行）不会因为该会话已有已加载的 agent 而变成 `idle`，归档也优先于 `running`。
 - `session_list` 的 `owner: self` 表示“调用方创建的会话”：既包括所有权索引里 `ownerSessionId` 为调用方的会话，也包括 `parentSessionId`（或 `parentSession`）为调用方的 subagent 子会话；`any` 是默认值，不做所有者过滤。传入另一个会话 id 时同样匹配“它记录的”和“以它为父会话的”会话。OWNER 列只显示所有权索引里的记录（没有则 `-`），不会因为父会话回落而把 subagent 子会话显示成 `self`——显示与过滤是两个口径，`session_get` 的 `- owner:` 也因此保持一致。
 - `session_list` 的 `status` 在参数 schema 中带 `enum`（`all` / `running` / `idle` / `blank` / `archived`），拼错的值由宿主直接拒绝，不再静默回退成 `all`；执行层仍保留一次归一化作为兜底。
@@ -249,7 +275,7 @@ ${DSH_HOME:-~/.dsh}/storages/session-hub/owners.json
 pnpm install   # 安装 TypeScript、tsx、schemastery 与宿主类型包
 pnpm check     # tsc --noEmit，检查 src 与 test 类型
 pnpm build     # rimraf lib 后 tsc -p tsconfig.build.json，src/ → lib/
-pnpm test      # tsx --test，全部 328 个测试
+pnpm test      # tsx --test，全部 390 个测试
 ```
 
 安装到指定 profile（`lib/` 已被 gitignore，必须先构建）：

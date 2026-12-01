@@ -12,10 +12,23 @@ import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { ResolvedSettings, ResolvedToolPolicy, WorkspacePolicy } from '../config/resolve.js'
 import { isCwdAllowed, matchesAllowList } from '../domain/visibility.js'
 import { resolveModelSelection } from '../domain/model-selection.js'
+import {
+  permissionOutcome,
+  rejectedPermissionOutcome,
+  resolvePermissionSource,
+  unknownPresetMessage,
+} from '../domain/permission.js'
 import { wake } from '../domain/messaging.js'
 import { renderCreated, renderText } from '../format/renders.js'
 import { recordOwner } from '../host/owner-index.js'
 import {
+  applyPermissionPreset,
+  currentPresetOf,
+  isKnownPreset,
+  readPermissionCatalog,
+} from '../host/permission.js'
+import {
+  findSessionItem,
   findWorkspace,
   cwdKey,
   loadWorkspaces,
@@ -23,7 +36,12 @@ import {
   workspaceForCwd,
 } from '../host/session-access.js'
 import { readServices, requireController } from '../host/services.js'
-import type { SessionCreateRequest, SessionCreateValue, WorkspaceSummary } from '../host/contracts.js'
+import type {
+  SessionController,
+  SessionCreateRequest,
+  SessionCreateValue,
+  WorkspaceSummary,
+} from '../host/contracts.js'
 import { asToolArgs, stringArg, textOrDash } from '../shared/args.js'
 import { ToolName } from '../shared/enums.js'
 import { errorMessage, sessionHubText, toErrorText } from '../shared/errors.js'
@@ -33,6 +51,7 @@ import type {
   DeliveryResult,
   HostContext,
   ModelChangeView,
+  PermissionOutcome,
   TitleChangeView,
   ToolArgs,
   ToolExecContext,
@@ -108,6 +127,10 @@ function createProperties(policy: ResolvedToolPolicy): Record<string, unknown> {
       description: policy.task === 'required'
         ? 'Initial task delivered to the new session; it starts the session immediately.'
         : 'Optional initial task; when present it starts the new session immediately.',
+    },
+    permission_preset: {
+      type: 'string',
+      description: 'Permission preset for the new session (see the host /permission command). Defaults to inheriting the calling session\'s preset.',
     },
   }
 
@@ -229,6 +252,12 @@ async function executeSessionCreate(
     }
   }
 
+  // The permission preset is applied after rename/model selection and before
+  // the first turn, so the new session never runs with a preset other than the
+  // intended one. Like the model, a failure is reported and never undoes the
+  // create.
+  const permission = await applyCreatePermission(ctx, settings, args, exec, controller, sessionId)
+
   // The initial task is delivered after rename/model selection so the first
   // turn already sees the intended title and model.
   const started =
@@ -243,8 +272,62 @@ async function executeSessionCreate(
     started,
     ...(titleChange === undefined ? {} : { title: titleChange }),
     ...(modelChange === undefined ? {} : { model: modelChange }),
+    ...(permission === undefined ? {} : { permission }),
   }
   return renderCreated(view)
+}
+
+/**
+ * Decide and apply the new session's permission preset.
+ *
+ * Returns `undefined` when nothing decides it: `PermissionSource.Unspecified`
+ * means the plugin leaves the host default alone, so the create result stays
+ * exactly as it was before this capability existed.
+ */
+async function applyCreatePermission(
+  ctx: HostContext,
+  settings: ResolvedSettings,
+  args: ToolArgs,
+  exec: ToolExecContext,
+  controller: SessionController,
+  sessionId: string,
+): Promise<PermissionOutcome | undefined> {
+  const explicitPreset = stringArg(args, 'permission_preset')
+  const catalog = readPermissionCatalog(ctx)
+
+  // A name the host does not advertise is reported without asking the host:
+  // applying it could only produce the same rejection, or a silent no-op.
+  if (explicitPreset !== '' && !isKnownPreset(catalog, explicitPreset)) {
+    return rejectedPermissionOutcome(explicitPreset, unknownPresetMessage(catalog, explicitPreset))
+  }
+
+  const rules = settings.permission
+  // Reading the creator's preset costs a full listing, so it is only read when
+  // inheritance is on and no explicit argument already overrode it.
+  const creatorPreset = rules.inherit && explicitPreset === ''
+    ? await creatorPresetOf(controller, exec)
+    : ''
+  const resolution = resolvePermissionSource({
+    explicitPreset,
+    inherit: rules.inherit,
+    defaultPreset: rules.defaultPreset,
+    creatorPreset,
+  })
+  if (resolution.preset === '') return undefined
+
+  const applied = await applyPermissionPreset(ctx, sessionId, resolution.preset, exec.signal)
+  return permissionOutcome(resolution, applied)
+}
+
+/** The current preset of the calling session, or `''` when it cannot be read. */
+async function creatorPresetOf(
+  controller: SessionController,
+  exec: ToolExecContext,
+): Promise<string> {
+  const callerId = callerIdOf(exec)
+  if (callerId === '') return ''
+  const item = await findSessionItem(controller, callerId)
+  return item === undefined ? '' : currentPresetOf(item)
 }
 
 /** Resolve the requested target, or report the existing validation errors. */

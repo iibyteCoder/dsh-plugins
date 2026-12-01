@@ -7,7 +7,13 @@
  */
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { WhenRunningPolicy } from '../config/resolve.js'
-import type { MessageKind, SessionEventKind, SessionStatus, WaitOutcome } from './enums.js'
+import type {
+  MessageKind,
+  PermissionSource,
+  SessionEventKind,
+  SessionStatus,
+  WaitOutcome,
+} from './enums.js'
 
 /** The single host capability `apply` requires through `inject`. */
 export interface ToolRegistrar {
@@ -85,6 +91,51 @@ export interface ModelSelectionFailure {
 }
 
 export type ModelSelectionOutcome = ModelSelectionSuccess | ModelSelectionFailure | null
+
+/**
+ * Everything the permission decision of `session_create` is based on.
+ *
+ * The four facts describe four different reasons to pick a preset; the domain
+ * layer turns them into one choice so both tools and tests read the same rule.
+ */
+export interface PermissionRequest {
+  /** The `permission_preset` argument; `''` when the caller did not pass one. */
+  readonly explicitPreset: string
+  /** Whether `permission.inherit` is on. */
+  readonly inherit: boolean
+  /** Configured `permission.defaultPreset`; `''` when the config names none. */
+  readonly defaultPreset: string
+  /** The creating session's current preset; `''` when it cannot be read. */
+  readonly creatorPreset: string
+}
+
+/** The resolved permission decision: which preset, and why. */
+export interface PermissionResolution {
+  readonly source: PermissionSource
+  /** The preset to apply; `''` means "leave the host default alone". */
+  readonly preset: string
+}
+
+/**
+ * One permission change as the result renderers report it.
+ *
+ * `applied` separates "nothing needed doing" from "tried and failed": a failed
+ * create/session still succeeded, so the reason has to survive in the text.
+ */
+export interface PermissionOutcome {
+  readonly source: PermissionSource
+  /** The preset that was (or should have been) applied; `''` when none. */
+  readonly preset: string
+  readonly applied: boolean
+  /** Why the preset was not applied; only present when `applied` is false. */
+  readonly error?: string
+}
+
+/** Result of running the host `/permission` command for one preset. */
+export interface PermissionApplyResult {
+  readonly ok: boolean
+  readonly message: string
+}
 
 /** Options of `deliver`/`wake`. */
 export interface DeliveryOptions {
@@ -164,6 +215,8 @@ export interface SessionView {
   readonly cwd: string
   readonly status: SessionStatus
   readonly model: string
+  /** The session's permission preset; `''` when the host reports none. */
+  readonly permission: string
   readonly owner: string
   readonly updatedAt: unknown
 }
@@ -190,6 +243,8 @@ export interface SessionDetail {
   readonly status: SessionStatus
   /** `provider/model` of the session's recorded choice; `''` when it has none. */
   readonly model: string
+  /** The session's permission preset; `''` when the host reports none. */
+  readonly permission: string
   readonly owner: string
   readonly recentMessages: readonly SessionMessageView[]
 }
@@ -256,6 +311,8 @@ export interface CreatedSessionView {
   readonly owner: string
   readonly title?: TitleChangeView
   readonly model?: ModelChangeView
+  /** Absent when nothing decided the preset (`PermissionSource.Unspecified`). */
+  readonly permission?: PermissionOutcome
   readonly started: string
 }
 
@@ -264,6 +321,8 @@ export interface UpdatedSessionView {
   readonly sessionId: string
   readonly title?: TitleChangeView
   readonly model?: ModelChangeView
+  /** Absent when the caller did not ask for a permission change. */
+  readonly permission?: PermissionOutcome
 }
 
 /** Successful authorization of a send/wake target. */

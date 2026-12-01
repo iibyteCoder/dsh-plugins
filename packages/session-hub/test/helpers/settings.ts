@@ -16,6 +16,7 @@ export function createSettings(
   tools: ToolPolicyPatches = {},
   extra: {
     readonly ownership?: Readonly<Record<string, unknown>>
+    readonly permission?: Readonly<Record<string, unknown>>
     readonly filters?: Readonly<Record<string, unknown>>
   } = {},
 ): ResolvedSettings {

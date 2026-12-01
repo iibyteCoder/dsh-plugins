@@ -23,6 +23,7 @@ import type {
   WorkspaceRegistry,
   WorkspaceSummary,
 } from './contracts.js'
+import { currentPresetOf } from './permission.js'
 import type { HostServices } from './services.js'
 import { readServices, serviceOf } from './services.js'
 
@@ -389,23 +390,28 @@ function readAgentStatus(services: HostServices, id: string): string {
 /**
  * The listing facts `session_get` renders about one session.
  *
- * Both come from the same listing row, so they are resolved together: one read
- * cannot disagree with itself, and the detail's `- status:` line stays equal to
- * what `session_list` prints for the same session.
+ * All three come from the same listing row, so they are resolved together: one
+ * read cannot disagree with itself, and the detail's `- status:` / `- model:` /
+ * `- permission:` lines stay equal to what `session_list` prints for the same
+ * session.
  */
 export interface SessionReadState {
   readonly status: SessionStatus
   /** `provider/model` of the recorded choice; `''` when the session has none. */
   readonly model: string
+  /** The permission preset; `''` when the host reports none. */
+  readonly permission: string
 }
 
 /**
- * Resolve the status and model of one session by id (`session_get`).
+ * Resolve the status, model and permission of one session by id
+ * (`session_get`).
  *
- * The rule itself lives in `statusOf`; this function only performs the two
+ * The status rule itself lives in `statusOf`; this function only performs the
  * reads that rule needs. Archiving is a profile-wide fact the listing cannot
  * see, while `blank` exists only on the listing row, so both are read — for an
- * archived session too, because the same row feeds the model line.
+ * archived session too, because the same row feeds the model and permission
+ * lines.
  *
  * `findSessionItem` pulls the full listing on every call. That is a known cost
  * of this path, deliberately not optimized here.
@@ -420,6 +426,7 @@ export async function resolveSessionState(
   return {
     status: statusOf(item, agentStatus, isArchived(services.workspaces, id)),
     model: item === undefined ? '' : sessionModelDetail(item),
+    permission: item === undefined ? '' : currentPresetOf(item),
   }
 }
 

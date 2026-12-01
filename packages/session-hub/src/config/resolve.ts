@@ -66,6 +66,14 @@ export interface ResolvedOwnership {
   readonly record: boolean
 }
 
+/** The resolved permission settings of newly created sessions. */
+export interface ResolvedPermission {
+  /** Whether a new session copies the creating session's current preset. */
+  readonly inherit: boolean
+  /** Preset used when inheritance does not apply; `''` means "do not touch". */
+  readonly defaultPreset: string
+}
+
 /**
  * The resolved allow/deny filters.
  *
@@ -82,6 +90,7 @@ export interface ResolvedFilters {
 export interface ResolvedSettings {
   readonly tools: Readonly<Record<ToolName, ResolvedToolPolicy>>
   readonly ownership: ResolvedOwnership
+  readonly permission: ResolvedPermission
   readonly filters: ResolvedFilters
 }
 
@@ -129,6 +138,7 @@ export const DEFAULT_TOOL_POLICIES: Readonly<Record<ToolName, ResolvedToolPolicy
 export const DEFAULT_SETTINGS: ResolvedSettings = Object.freeze({
   tools: DEFAULT_TOOL_POLICIES,
   ownership: Object.freeze({ record: true }),
+  permission: Object.freeze({ inherit: true, defaultPreset: '' }),
   filters: Object.freeze({
     allowWorkspaces: Object.freeze([]),
     denyWorkspaces: Object.freeze([]),
@@ -212,6 +222,10 @@ export function resolveSettings(config?: unknown): ResolvedSettings {
     ownership: Object.freeze({
       record: typeof parsed.ownership.record === 'boolean' ? parsed.ownership.record : true,
     }),
+    permission: Object.freeze({
+      inherit: typeof parsed.permission.inherit === 'boolean' ? parsed.permission.inherit : true,
+      defaultPreset: nonEmptyText(parsed.permission.defaultPreset),
+    }),
     filters: Object.freeze({
       allowWorkspaces: stringList(parsed.filters.allowWorkspaces),
       denyWorkspaces: stringList(parsed.filters.denyWorkspaces),
@@ -225,6 +239,7 @@ export function resolveSettings(config?: unknown): ResolvedSettings {
 interface ParsedConfig {
   readonly tools: Record<string, unknown>
   readonly ownership: Record<string, unknown>
+  readonly permission: Record<string, unknown>
   readonly filters: Record<string, unknown>
 }
 
@@ -242,12 +257,13 @@ function parseConfig(config: unknown): ParsedConfig {
     Config(record, { autofix: true })
   } catch {
     // A non-plain or frozen input: nothing can be trusted, use defaults.
-    return { tools: {}, ownership: {}, filters: {} }
+    return { tools: {}, ownership: {}, permission: {}, filters: {} }
   }
 
   return {
     tools: isPlainRecord(record.tools) ? record.tools : {},
     ownership: isPlainRecord(record.ownership) ? record.ownership : {},
+    permission: isPlainRecord(record.permission) ? record.permission : {},
     filters: isPlainRecord(record.filters) ? record.filters : {},
   }
 }
@@ -278,4 +294,9 @@ function pickInteger(value: unknown, bounds: readonly [number, number], fallback
 function stringList(value: unknown): readonly string[] {
   if (!Array.isArray(value)) return Object.freeze([])
   return Object.freeze(value.filter((entry): entry is string => typeof entry === 'string'))
+}
+
+/** A trimmed non-empty string, or `''` for any other value. */
+function nonEmptyText(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : ''
 }

@@ -32,9 +32,21 @@ export interface SessionModelProjection {
   readonly pending?: ModelSelectionRecord | null
 }
 
+/**
+ * The host's `permissions` projection wire view.
+ *
+ * The projection folds the sandbox mode and the approval policy into one preset
+ * name; only that name crosses the wire, so `currentValue` is the whole state a
+ * reader can see.
+ */
+export interface SessionPermissionProjection {
+  readonly currentValue?: unknown
+}
+
 export interface SessionProjectionValues {
   readonly title?: unknown
   readonly modelSelection?: SessionModelProjection
+  readonly permissions?: SessionPermissionProjection
   readonly updatedAt?: unknown
 }
 
@@ -188,6 +200,83 @@ export interface SessionRegistry {
 
 export interface AgentRegistry {
   get?(sessionId: string): TargetAgent | undefined
+}
+
+/**
+ * The minimal agent handle a host command executes against.
+ *
+ * `ctx.commands.execute` reads the agent's session to record the command
+ * lifecycle and hands the same object to the command handler, so the plugin
+ * only has to pass the host's own agent through — it never builds one.
+ */
+export interface CommandAgent {
+  readonly id?: unknown
+}
+
+/**
+ * The live agent registry, as far as a permission change needs it.
+ *
+ * A resident agent is the cheap path; a cold session is resolved through the
+ * controller instead.
+ */
+export interface Agents {
+  get?(sessionId: string): CommandAgent | undefined
+}
+
+/** The controller's answer for one session id: its agent, or why it failed. */
+export interface CommandAgentResolution {
+  readonly agent?: CommandAgent
+}
+
+/** The single controller method a cold session needs before a command can run. */
+export interface SessionAgentResolver {
+  resolveAgent(sessionId: string): Promise<CommandAgentResolution | undefined>
+}
+
+/** One outcome of a host command handler, as the host normalizes it. */
+export interface CommandResult {
+  readonly kind: 'success' | 'error'
+  readonly text?: string
+}
+
+/** One settled command execution: which command ran, and what it decided. */
+export interface CommandExecution {
+  readonly commandId?: unknown
+  readonly result: CommandResult
+}
+
+/**
+ * The host command registry.
+ *
+ * `execute` returns `undefined` when the line does not parse or no command of
+ * that name is registered, which is how a profile without
+ * `@deepseek-ai/dsh-permission-presets` reports the absence of `/permission`.
+ */
+export interface Commands {
+  execute(
+    agent: CommandAgent,
+    line: string,
+    attachments: readonly unknown[],
+    signal: AbortSignal,
+  ): Promise<CommandExecution | undefined>
+}
+
+/** One selectable permission preset, as the host catalog advertises it. */
+export interface PermissionPresetEntry {
+  readonly value?: unknown
+  readonly name?: unknown
+  readonly description?: unknown
+}
+
+/** The raw payload of `permissionPresets.catalog()`. */
+export interface PermissionCatalogValue {
+  readonly options?: readonly PermissionPresetEntry[]
+  readonly defaultPreset?: unknown
+}
+
+/** The permission-preset service, reduced to the one method the plugin reads. */
+export interface PermissionPresets {
+  catalog(): PermissionCatalogValue
 }
 
 /**

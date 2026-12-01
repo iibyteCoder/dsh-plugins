@@ -122,6 +122,7 @@ describe('tool schemas', () => {
       'cwd',
       'message',
       'model',
+      'permission_preset',
       'provider',
       'reasoning_effort',
       'title',
@@ -131,6 +132,18 @@ describe('tool schemas', () => {
       assert.equal(schema.type, 'string', `session_create.${name}: expected type string`)
     }
     assert.equal('initial_message' in parameters.properties, false)
+  })
+
+  test('session_create and session_update declare an optional permission preset', () => {
+    for (const toolName of ['session_create', 'session_update']) {
+      const preset = parametersOf(toolByName(toolName)).properties.permission_preset
+
+      assert.ok(preset !== undefined, `${toolName} must declare permission_preset`)
+      assert.equal(preset.type, 'string', `${toolName}.permission_preset`)
+      assert.match(String(preset.description), /permission/i)
+      // The preset names are dynamic, so the schema cannot pin them to an enum.
+      assert.equal('enum' in preset, false, `${toolName}.permission_preset must not be enumerated`)
+    }
   })
 
   test('session_create reflects the optional-task and title/model policies', () => {
