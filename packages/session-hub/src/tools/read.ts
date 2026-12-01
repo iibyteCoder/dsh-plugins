@@ -353,7 +353,12 @@ function recentMessagesOf(events: readonly unknown[], count: number): SessionMes
   })
 }
 
-function isMessageEvent(event: unknown): event is SessionEventView & { type: SessionEventKind } {
+/** A session event whose `type` names one of the conversation message kinds. */
+interface MessageEvent extends SessionEventView {
+  readonly type: SessionEventKind
+}
+
+function isMessageEvent(event: unknown): event is MessageEvent {
   if (typeof event !== 'object' || event === null) return false
   const type = (event as { readonly type?: unknown }).type
   return type === SessionEventKind.UserMessage || type === SessionEventKind.AssistantMessage

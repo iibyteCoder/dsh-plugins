@@ -55,12 +55,23 @@ const SESSION_CREATE_DESCRIPTION = [
 const NOT_RECORDED = '未记录（ownership.record 已关闭）'
 
 /** Where `session_create` will put the new session, after policy resolution. */
-interface CreateTarget {
+export interface CreateTarget {
   readonly kind: 'workspace' | 'cwd' | 'default'
   readonly workspace?: WorkspaceSummary
   readonly cwd: string
   readonly description: string
 }
+
+/**
+ * The outcome of resolving where the new session goes.
+ *
+ * A discriminated union rather than `CreateTarget | { error: string }`: `ok` is
+ * what lets the caller narrow to the target or to the already-rendered failure
+ * without probing for a property only one branch carries.
+ */
+export type CreateTargetResolution =
+  | { readonly ok: true; readonly target: CreateTarget }
+  | { readonly ok: false; readonly error: string }
 
 /** Build the `session_create` tool bound to a host context and config. */
 export function createSessionCreateTool(
@@ -170,8 +181,9 @@ async function executeSessionCreate(
   }
 
   const callerCwd = normalizeCwd(callerCwdOf(exec))
-  const target = await resolveTarget(ctx, workspaceArg, cwdArg, callerCwd)
-  if ('error' in target) return target.error
+  const resolution = await resolveTarget(ctx, workspaceArg, cwdArg, callerCwd)
+  if (!resolution.ok) return resolution.error
+  const target = resolution.target
 
   const policyError = await checkWorkspacePolicy(ctx, policy.workspace, settings, target, callerCwd)
   if (policyError !== null) return policyError
@@ -303,29 +315,35 @@ async function resolveTarget(
   workspaceArg: string,
   cwdArg: string,
   callerCwd: string,
-): Promise<CreateTarget | { readonly error: string }> {
+): Promise<CreateTargetResolution> {
   if (workspaceArg !== '') {
     const workspace = findWorkspace(ctx, workspaceArg)
     if (workspace === null) {
-      return { error: sessionHubText(`workspace "${workspaceArg}" not found`) }
+      return { ok: false, error: sessionHubText(`workspace "${workspaceArg}" not found`) }
     }
     return {
-      kind: 'workspace',
-      workspace,
-      cwd: typeof workspace.path === 'string' ? normalizeCwd(workspace.path) : '',
-      description: `workspace "${workspaceArg}"`,
+      ok: true,
+      target: {
+        kind: 'workspace',
+        workspace,
+        cwd: typeof workspace.path === 'string' ? normalizeCwd(workspace.path) : '',
+        description: `workspace "${workspaceArg}"`,
+      },
     }
   }
 
   if (cwdArg !== '') {
     const cwd = normalizeCwd(cwdArg)
-    return { kind: 'cwd', cwd, description: `cwd "${cwd}"` }
+    return { ok: true, target: { kind: 'cwd', cwd, description: `cwd "${cwd}"` } }
   }
 
   return {
-    kind: 'default',
-    cwd: callerCwd,
-    description: callerCwd === '' ? 'the caller cwd' : `the caller cwd "${callerCwd}"`,
+    ok: true,
+    target: {
+      kind: 'default',
+      cwd: callerCwd,
+      description: callerCwd === '' ? 'the caller cwd' : `the caller cwd "${callerCwd}"`,
+    },
   }
 }
 

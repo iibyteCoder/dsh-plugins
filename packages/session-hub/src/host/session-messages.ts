@@ -10,7 +10,7 @@
  */
 
 import { SessionEventKind } from '../shared/enums.js'
-import type { SessionEventView } from '../shared/types.js'
+import type { AgentTextBlock, SessionEventView } from '../shared/types.js'
 
 /** Text of a message event's content blocks. */
 export function extractMessageText(content: unknown): string {
@@ -18,7 +18,7 @@ export function extractMessageText(content: unknown): string {
   if (!Array.isArray(content)) return ''
   return content
     .filter(
-      (block): block is { readonly type: 'text'; readonly text: string } =>
+      (block): block is AgentTextBlock =>
         typeof block === 'object' &&
         block !== null &&
         (block as { readonly type?: unknown }).type === 'text' &&

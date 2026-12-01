@@ -11,7 +11,7 @@
 import { HostService } from '../shared/enums.js'
 import { cwdKey, isWithinPath } from '../shared/paths.js'
 import type { HostContext } from '../shared/types.js'
-import type { SessionSummary, WorkspaceRegistry, WorkspaceSummary } from './contracts.js'
+import type { IdentifiedWorkspace, SessionSummary, WorkspaceRegistry, WorkspaceSummary } from './contracts.js'
 import { readServices, serviceOf } from './services.js'
 import { sessionCwd, sessionIdOf } from './session-fields.js'
 
@@ -159,9 +159,7 @@ export function workspaceForCwd(
 }
 
 /** True when the workspace carries the id the host can attach a session to. */
-function hasWorkspaceId(
-  workspace: WorkspaceSummary,
-): workspace is WorkspaceSummary & { readonly id: string } {
+function hasWorkspaceId(workspace: WorkspaceSummary): workspace is IdentifiedWorkspace {
   return typeof workspace.id === 'string' && workspace.id.trim() !== ''
 }
 

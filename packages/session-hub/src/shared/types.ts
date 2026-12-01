@@ -156,13 +156,25 @@ export interface DeliveryResult {
   readonly text: string
 }
 
+/**
+ * Options of `waitForIdle`.
+ *
+ * A wait is worth having even without the reply — the status alone says what
+ * happened — so reading the log is optional: with `readReply: false` the wait
+ * still happens, but the session log is not read at all.
+ */
+export interface WaitForIdleOptions {
+  /** Whether the idle session's latest assistant reply is read; defaults to `true`. */
+  readonly readReply?: boolean
+}
+
 /** Result of `waitForIdle`. */
 export interface WaitResult {
   readonly status: WaitOutcome
   readonly reply: string
 }
 
-/** A text block of the host user-message shape. */
+/** A `text` content block of a host message, sent or received. */
 export interface AgentTextBlock {
   readonly type: 'text'
   readonly text: string

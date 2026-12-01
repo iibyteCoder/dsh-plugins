@@ -45,6 +45,7 @@ import type {
   DeliveryOptions,
   DeliveryResult,
   HostContext,
+  WaitForIdleOptions,
   WaitResult,
 } from '../shared/types.js'
 
@@ -166,7 +167,7 @@ export async function waitForIdle(
   ctx: HostContext,
   sessionId: string,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
-  options: { readonly readReply?: boolean } = {},
+  options: WaitForIdleOptions = {},
 ): Promise<WaitResult> {
   if (readArchivedIds(ctx).includes(sessionId)) {
     return { status: WaitOutcome.Archived, reply: '' }

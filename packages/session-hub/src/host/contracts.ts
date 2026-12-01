@@ -192,6 +192,18 @@ export interface WorkspaceSummary {
 }
 
 /**
+ * A workspace the host can attach a session to: its id is a non-empty string.
+ *
+ * The registry reports `id` as `unknown`, and the host registers a new session
+ * in `workspace.sessionIds` only when the create request names a workspace id,
+ * so a workspace without one cannot receive a session. Creating a session in a
+ * workspace therefore requires this narrowing first.
+ */
+export interface IdentifiedWorkspace extends WorkspaceSummary {
+  readonly id: string
+}
+
+/**
  * One durable workspace, plus the two verbs that own its session list.
  *
  * The host registry's `list()` returns these entities themselves; the read-only
