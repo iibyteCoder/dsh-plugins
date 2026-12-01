@@ -191,7 +191,7 @@ function createHostServices(overrides: HostServiceOverrides = {}): {
       },
       cancel: async () => ({}),
     },
-    workspaceRegistry: { list: async () => [workspace], archivedSessionIds: [] },
+    workspaceRegistry: { list: () => [workspace], archivedSessionIds: [] },
     workspaceController: {
       archiveSession: async (request: unknown) => {
         calls.archiveSession.push(request)

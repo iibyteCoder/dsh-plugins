@@ -15,11 +15,7 @@
 import { HostService } from '../shared/enums.js'
 import { sessionHubText } from '../shared/errors.js'
 import type { HostContext } from '../shared/types.js'
-import type {
-  WorkspaceEntityContract,
-  WorkspaceEntityRegistry,
-  WorkspaceSummary,
-} from './contracts.js'
+import type { WorkspaceEntityContract, WorkspaceRegistry, WorkspaceSummary } from './contracts.js'
 import { matchesWorkspace, sameWorkspace } from './session-access.js'
 import { serviceOf } from './services.js'
 
@@ -44,7 +40,7 @@ const CANCELLED = 'the workspace change was cancelled before it started'
  */
 export function findMemberships(ctx: HostContext): readonly WorkspaceMembership[] {
   const registry = serviceOf(ctx, HostService.WorkspaceRegistry) as
-    | WorkspaceEntityRegistry
+    | WorkspaceRegistry
     | null
     | undefined
   if (registry === undefined || registry === null || typeof registry.list !== 'function') return []

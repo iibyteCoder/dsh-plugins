@@ -1,11 +1,14 @@
 /**
  * Unit rules of workspace attribution.
  *
+ * The host exposes no explicit workspace attribution on a session, so ownership
+ * is inferred from two signals in descending priority: the workspace's
+ * `sessionIds` membership, then the deepest workspace path containing the cwd.
  * The registry lists a parent workspace before its nested ones and a parent's
- * path also contains every nested workspace, so a single `find` over the three
+ * path also contains every nested workspace, so a single `find` over the
  * signals would attribute nested sessions to the parent. These tests pin the
- * three-stage precedence and the cwd reverse lookup that `session_create` uses
- * to attach a new session to a workspace.
+ * two-stage precedence and the cwd reverse lookup that `session_create` uses to
+ * attach a new session to a workspace.
  */
 import assert from 'node:assert/strict'
 import path from 'node:path'
@@ -58,30 +61,31 @@ describe('workspaceForSession', () => {
     assert.equal(workspace?.id, 'ws-dazhi-teacher')
   })
 
-  test('an explicit workspaceId wins over both path and registration', () => {
+  test('registration wins over the containing path when the two disagree', () => {
     const workspaces = [
-      { ...parent, sessionIds: ['s-forced'] },
-      { ...child, sessionIds: ['s-forced'] },
+      { ...parent, sessionIds: ['s-mismatch'] },
+      { ...child, sessionIds: [] },
     ]
 
+    // The cwd alone would resolve to the nested workspace; the explicit
+    // membership is the stronger fact and must win.
     const workspace = workspaceForSession(
-      { sessionId: 's-forced', cwd: childDir, workspaceId: 'ws-dazhi' },
+      { sessionId: 's-mismatch', cwd: path.join(childDir, 'src') },
       workspaces,
     )
 
     assert.equal(workspace?.id, 'ws-dazhi')
   })
 
-  test('an empty or non-string workspaceId is ignored', () => {
-    const workspaces = [{ ...parent, sessionIds: ['s-empty'] }, { ...child, sessionIds: ['s-empty'] }]
+  test('a registered session whose cwd matches no workspace still belongs to it', () => {
+    const workspaces = [{ ...parent, sessionIds: ['s-elsewhere'] }, child]
 
-    for (const workspaceId of ['', '   ', 42, null, undefined]) {
-      const workspace = workspaceForSession(
-        { sessionId: 's-empty', cwd: childDir, workspaceId },
-        workspaces,
-      )
-      assert.equal(workspace?.id, 'ws-dazhi-teacher')
-    }
+    const workspace = workspaceForSession(
+      { sessionId: 's-elsewhere', cwd: path.join(orphanDir, 'work') },
+      workspaces,
+    )
+
+    assert.equal(workspace?.id, 'ws-dazhi')
   })
 
   test('an unregistered session falls back to the deepest containing path', () => {

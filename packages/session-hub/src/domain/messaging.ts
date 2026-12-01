@@ -97,8 +97,10 @@ export function buildAgentMessage(
 /**
  * Inject `text` into another session without waking it.
  *
- * Delivery failure is reported as text; only a missing host service throws
- * (the tool wrapper renders that as text too).
+ * The host's `inject` is synchronous: it enqueues the message and returns
+ * `void`, so a refusal is thrown before this call returns and `await` would be
+ * misleading. Delivery failure is reported as text; only a missing host service
+ * throws (the tool wrapper renders that as text too).
  */
 export async function deliver(
   ctx: HostContext,
@@ -109,7 +111,7 @@ export async function deliver(
   if (resolution.error !== null) return { ok: false, text: resolution.error }
 
   try {
-    await resolution.agent.inject(buildAgentMessage(text, senderId, attribution))
+    resolution.agent.inject(buildAgentMessage(text, senderId, attribution))
   } catch (error) {
     return { ok: false, text: sendFailure(errorMessage(error)) }
   }
@@ -124,6 +126,10 @@ export async function deliver(
  * next step boundary instead of interrupting the current one; with
  * `whenRunning: 'queue'` it is queued as a follow-up turn instead. An idle
  * target always gets a follow-up turn.
+ *
+ * Both verbs are synchronous on the host — they enqueue and return `void` — so
+ * a failure is a throw at the call, and the only thing awaited here is the
+ * agent resolution.
  */
 export async function wake(ctx: HostContext, options: DeliveryOptions): Promise<DeliveryResult> {
   const { sessionId, text, senderId = '', attribution = true, whenRunning = 'steer' } = options
@@ -137,9 +143,9 @@ export async function wake(ctx: HostContext, options: DeliveryOptions): Promise<
 
   try {
     if (steer) {
-      await agent.steer(message)
+      agent.steer(message)
     } else {
-      await agent.followup(message)
+      agent.followup(message)
     }
   } catch (error) {
     return { ok: false, text: sendFailure(errorMessage(error)) }

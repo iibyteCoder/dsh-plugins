@@ -79,15 +79,17 @@ interface RecordedModelSelection {
 /**
  * The model choice recorded for a session, or `undefined` when it has none.
  *
- * The projection nests the choice one level below `modelSelection`:
- * `{ lastUsed, pending }`. `lastUsed` is what the latest recorded model request
- * used, so it wins over a `pending` choice that has not been used yet. A
- * choice whose model is not a non-empty string is "no model": inventing one
- * would be worse than the `-` placeholder.
+ * The projection's wire view nests two choices under `modelSelection`:
+ * `{ lastUsed, next }`, where the host has already folded a recorded-but-unused
+ * selection into `next` and falls back to `lastUsed` when there is none. `next`
+ * is therefore the choice the session will actually use and wins; `lastUsed`
+ * stays as the fallback for a projection that only carries that half. A choice
+ * whose model is not a non-empty string is "no model": inventing one would be
+ * worse than the `-` placeholder.
  */
 function recordedModelSelection(item: SessionSummary): RecordedModelSelection | undefined {
   const selection = item.projections?.values?.modelSelection
-  const record = selection?.lastUsed ?? selection?.pending
+  const record = selection?.next ?? selection?.lastUsed
   if (record === undefined || record === null) return undefined
 
   const model = record.model
@@ -134,13 +136,19 @@ export function isArchived(registry: WorkspaceRegistry | undefined, id: string):
   return Array.isArray(ids) && ids.includes(id)
 }
 
-/** Load the workspace listing; failures degrade to "no workspaces". */
-export async function loadWorkspaces(
+/**
+ * Load the workspace listing; failures degrade to "no workspaces".
+ *
+ * The host's `list()` is synchronous, so this is a plain read: a promise-shaped
+ * value is a broken registry, not a pending one, and is rejected by the array
+ * check along with every other unexpected shape.
+ */
+export function loadWorkspaces(
   registry: WorkspaceRegistry | undefined,
-): Promise<readonly WorkspaceSummary[]> {
+): readonly WorkspaceSummary[] {
   if (registry === undefined || registry === null || typeof registry.list !== 'function') return []
   try {
-    const listed = await registry.list()
+    const listed = registry.list()
     return Array.isArray(listed) ? listed : []
   } catch {
     return []
@@ -187,16 +195,13 @@ export function sameWorkspace(left: WorkspaceSummary, right: WorkspaceSummary): 
 }
 
 /** Resolve a workspace argument against the current registry. */
-export async function findWorkspace(
-  ctx: HostContext,
-  needle: string,
-): Promise<WorkspaceSummary | null> {
+export function findWorkspace(ctx: HostContext, needle: string): WorkspaceSummary | null {
   const registry = serviceOf(ctx, HostService.WorkspaceRegistry) as WorkspaceRegistry | undefined
   if (registry === undefined || registry === null || typeof registry.list !== 'function') return null
 
-  let listed: readonly WorkspaceSummary[] | undefined
+  let listed: readonly WorkspaceSummary[]
   try {
-    listed = await registry.list()
+    listed = registry.list()
   } catch {
     return null
   }
@@ -210,26 +215,23 @@ export async function findWorkspace(
 /**
  * The workspace a session belongs to.
  *
- * Three rules in descending priority, because the registry lists a parent
- * workspace before its nested ones and a parent's path also contains the
- * child's sessions:
+ * The host exposes no explicit "this session belongs to that workspace" field —
+ * neither the listing row nor the session header carries one — so ownership can
+ * only be inferred, in descending priority:
  *
- * 1. the workspace the host explicitly attributed (`item.workspaceId`);
- * 2. the workspace whose `sessionIds` registers the session (deepest on ties);
- * 3. the deepest workspace whose `path` contains the session cwd.
+ * 1. the workspace whose `sessionIds` registers the session (deepest on ties);
+ * 2. the deepest workspace whose `path` contains the session cwd.
  *
- * Only when none matches is the session ungrouped.
+ * Registration wins because it is an explicit membership fact, while a path is
+ * only a durable naming coincidence. The registry lists a parent workspace
+ * before its nested ones and a parent's path also contains the child's
+ * sessions, which is why the deepest candidate is taken. Only when neither rule
+ * matches is the session ungrouped.
  */
 export function workspaceForSession(
   item: SessionSummary,
   workspaces: readonly WorkspaceSummary[],
 ): WorkspaceSummary | undefined {
-  const workspaceId = item.workspaceId
-  if (typeof workspaceId === 'string' && workspaceId.trim() !== '') {
-    const attributed = workspaces.find((workspace) => workspace.id === workspaceId)
-    if (attributed !== undefined) return attributed
-  }
-
   const id = sessionIdOf(item)
   if (id !== '') {
     const registered = deepest(
@@ -309,7 +311,11 @@ function deepest(candidates: readonly WorkspaceSummary[]): WorkspaceSummary | un
 export async function listSessionItems(
   controller: SessionController,
 ): Promise<readonly SessionSummary[]> {
-  const listing: SessionListValue | undefined = await controller.list({})
+  // The host declares a cancellation signal as the second positional argument
+  // of `list`. This read carries no signal of its own, so it passes the slot
+  // explicitly: the current implementation tolerates `undefined`, but that
+  // tolerance is an internal detail and is not guaranteed.
+  const listing: SessionListValue | undefined = await controller.list({}, undefined)
   const items = listing?.items
   return Array.isArray(items) ? (items as readonly SessionSummary[]) : []
 }
@@ -502,6 +508,9 @@ export async function readSessionSnapshot(
       if (!isLiveSession(live)) {
         throw new Error(`live session "${sessionId}" exposes no event snapshot`)
       }
+      // `snapshotEvents()` is @deprecated on the host: existing calls may stay
+      // for now, but new ones are prohibited. This live fast path is the last
+      // call site; migrating it to `sessionQuery` is tracked as follow-up work.
       const events: unknown = live.snapshotEvents()
       return { header: live.header, events: Array.isArray(events) ? events : [] }
     }

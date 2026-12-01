@@ -193,7 +193,7 @@ async function executeSessionCreate(
   const owningWorkspace =
     target.kind === 'workspace' || target.cwd === ''
       ? undefined
-      : workspaceForCwd(target.cwd, await loadWorkspaces(readServices(ctx).workspaces))
+      : workspaceForCwd(target.cwd, loadWorkspaces(readServices(ctx).workspaces))
   const owningWorkspaceId = typeof owningWorkspace?.id === 'string' ? owningWorkspace.id : ''
 
   const request: SessionCreateRequest = {}
@@ -338,7 +338,7 @@ async function resolveTarget(
   callerCwd: string,
 ): Promise<CreateTarget | { readonly error: string }> {
   if (workspaceArg !== '') {
-    const workspace = await findWorkspace(ctx, workspaceArg)
+    const workspace = findWorkspace(ctx, workspaceArg)
     if (workspace === null) {
       return { error: sessionHubText(`workspace "${workspaceArg}" not found`) }
     }
@@ -402,7 +402,7 @@ async function checkWorkspacePolicy(
     return sessionHubText(`workspace policy "allowlist" does not allow ${target.description}`)
   }
 
-  const workspaces = await loadWorkspaces(readServices(ctx).workspaces)
+  const workspaces = loadWorkspaces(readServices(ctx).workspaces)
   if (isCwdAllowed(target.cwd, settings.filters.allowWorkspaces, workspaces)) return null
   return sessionHubText(`workspace policy "allowlist" does not allow ${target.description}`)
 }

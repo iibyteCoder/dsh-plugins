@@ -278,9 +278,14 @@ export interface SearchView {
   readonly hasMore: boolean
 }
 
-/** A workspace title matched by the `session_list` workspace filter. */
+/**
+ * The workspaces a `session_list` workspace argument matched.
+ *
+ * Only the matched workspaces are kept: a session belongs to a workspace by
+ * membership or path inference alone, so there is no raw argument left to
+ * compare against once nothing registered matches.
+ */
 export interface WorkspaceFilter {
-  readonly needle: string
   readonly matched: readonly WorkspaceMatch[]
 }
 

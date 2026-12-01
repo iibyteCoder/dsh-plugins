@@ -31,9 +31,9 @@ const PERMISSIVE_POLICY = {} as const
 
 interface FakeAgentOverrides {
   readonly status?: string | undefined
-  readonly inject?: (message: AgentMessage) => Promise<unknown>
-  readonly followup?: (message: AgentMessage) => Promise<unknown>
-  readonly steer?: (message: AgentMessage) => Promise<unknown>
+  readonly inject?: (message: AgentMessage) => void
+  readonly followup?: (message: AgentMessage) => void
+  readonly steer?: (message: AgentMessage) => void
 }
 
 interface AgentLookup {
@@ -71,21 +71,23 @@ interface SendCalls {
 function createCtx(options: SendCtxOptions = {}) {
   const calls: SendCalls = { inject: [], followup: [], steer: [], resolveAgent: [] }
   const overrides = options.agent ?? {}
+  // The host's three delivery verbs are synchronous: they enqueue and return
+  // void, so the fakes return nothing at all.
   const agent = {
     status: 'status' in overrides ? overrides.status : 'idle',
     inject:
       overrides.inject ??
-      (async (message: AgentMessage): Promise<void> => {
+      ((message: AgentMessage): void => {
         calls.inject.push(message)
       }),
     followup:
       overrides.followup ??
-      (async (message: AgentMessage): Promise<void> => {
+      ((message: AgentMessage): void => {
         calls.followup.push(message)
       }),
     steer:
       overrides.steer ??
-      (async (message: AgentMessage): Promise<void> => {
+      ((message: AgentMessage): void => {
         calls.steer.push(message)
       }),
   }
@@ -372,9 +374,10 @@ describe('session_send / session_wake / session_wait', () => {
 
   test('session_send reports inject failures', async () => {
     await recordOwner('target', callerId)
+    // The host's inject is synchronous, so a refusal is a throw at the call.
     const { ctx } = createCtx({
       agent: {
-        inject: async () => {
+        inject: () => {
           throw new Error('busy')
         },
       },
@@ -424,6 +427,25 @@ describe('session_send / session_wake / session_wait', () => {
 
     assert.equal(text, '已请求会话 target 处理消息（idle → followup）')
     assert.equal(calls.followup.length, 1)
+  })
+
+  // The host's delivery verbs return nothing at all: a fake that records and
+  // returns `undefined` must count as a successful delivery, not as a failure.
+  test('session_wake accepts a synchronous follow-up that returns nothing', async () => {
+    const seen: AgentMessage[] = []
+    const { ctx } = createCtx({
+      agent: {
+        status: SessionStatus.Idle,
+        followup: (message: AgentMessage): void => {
+          seen.push(message)
+        },
+      },
+    })
+
+    const text = await runWake({ session_id: 'target', message: 'hello' }, ctx)
+
+    assert.equal(text, '已请求会话 target 处理消息（idle → followup）')
+    assert.equal(seen.length, 1)
   })
 
   test('session_wake steers a running target', async () => {
@@ -513,9 +535,10 @@ describe('session_send / session_wake / session_wait', () => {
 
   test('session_wake reports followup failures', async () => {
     await recordOwner('target', callerId)
+    // The host's followup is synchronous, so a refusal is a throw at the call.
     const { ctx } = createCtx({
       agent: {
-        followup: async () => {
+        followup: () => {
           throw new Error('busy')
         },
       },

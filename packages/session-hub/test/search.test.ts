@@ -60,7 +60,6 @@ interface TitleEntry {
   readonly sessionId: string
   readonly title: string
   readonly cwd?: string
-  readonly workspaceId?: string
 }
 
 interface WorkspaceEntry {
@@ -91,16 +90,15 @@ function createHarness(options: HarnessOptions = {}): Harness {
   const services: Record<string, unknown> = {
     sessionController: {
       list: async () => ({
-        items: titles.map(({ sessionId, title, cwd, workspaceId }) => ({
+        items: titles.map(({ sessionId, title, cwd }) => ({
           sessionId,
           cwd,
-          workspaceId,
           projections: { values: { title } },
         })),
       }),
     },
     workspaceRegistry: {
-      list: async () => options.workspaces ?? [],
+      list: () => options.workspaces ?? [],
       archivedSessionIds: [],
     },
   }

@@ -444,10 +444,10 @@ describe('session_get', () => {
     assert.match(text, /^- model: p1\/model-a$/m)
   })
 
-  test('session_get falls back to the pending model choice', async () => {
+  test('session_get reads the model from modelSelection.next', async () => {
     const ctx = ctxWithItem({
       projections: {
-        values: { modelSelection: { lastUsed: null, pending: { provider: 'p2', model: 'model-b' } } },
+        values: { modelSelection: { lastUsed: null, next: { provider: 'p2', model: 'model-b' } } },
       },
     })
 
@@ -468,7 +468,7 @@ describe('session_get', () => {
 
   test('session_get renders "-" when both model choices are empty', async () => {
     const ctx = ctxWithItem({
-      projections: { values: { modelSelection: { lastUsed: null, pending: null } } },
+      projections: { values: { modelSelection: { lastUsed: null, next: null } } },
     })
 
     const text = await runGet({ session_id: 's1' }, ctx)

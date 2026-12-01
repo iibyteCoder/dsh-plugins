@@ -61,8 +61,9 @@ const items: readonly SessionItem[] = [
     projections: {
       values: {
         title: 'Beta scratch',
-        // An unused recorded choice still names the model the session will use.
-        modelSelection: { lastUsed: null, pending: { provider: 'p2', model: 'deepseek-reasoner' } },
+        // The host's wire view folds an unused recorded choice into `next`; an
+        // idle session therefore still names the model it will use.
+        modelSelection: { lastUsed: null, next: { provider: 'p2', model: 'deepseek-reasoner' } },
       },
     },
   },
@@ -211,6 +212,52 @@ describe('session_list', () => {
     assert.match(text, /s3\s+Docs update/)
     assert.doesNotMatch(text, /s2/)
     assert.match(text, /共 2 个会话（显示 2 个）$/)
+  })
+
+  // The host exposes no explicit workspace attribution on a session, so there is
+  // no id to compare against when the needle names no registered workspace.
+  test('a workspace filter naming no registered workspace matches nothing', async () => {
+    const text = await runList({ workspace: 'ws-unregistered' })
+
+    assert.equal(text, '未找到匹配的会话。')
+  })
+
+  test('a throwing workspace registry degrades to no workspace attribution', async () => {
+    const ctx = createCtx({
+      workspaceRegistry: {
+        list: () => {
+          throw new Error('registry unavailable')
+        },
+        archivedSessionIds: [] as string[],
+      },
+    })
+
+    const text = await runList({}, ctx)
+
+    // Grouping is enrichment: the listing still renders, with `-` as workspace.
+    assert.match(text, /s1\s+Fix login bug\s+-\s+/)
+    assert.match(text, /共 3 个会话（显示 3 个）$/)
+  })
+
+  // The host declares the cancellation signal as the second positional argument
+  // of `list`, so the plugin passes the slot even when it has no signal.
+  test('session_list calls the host list with a request and an explicit signal slot', async () => {
+    const calls: unknown[][] = []
+    const ctx = createCtx({
+      sessionController: {
+        list: async (...args: unknown[]) => {
+          calls.push(args)
+          return { items }
+        },
+      },
+    })
+
+    await runList({}, ctx)
+
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0]?.length, 2)
+    assert.deepEqual(calls[0]?.[0], {})
+    assert.equal(calls[0]?.[1], undefined)
   })
 
   test('a nested workspace is attributed to itself instead of its parent', async () => {
@@ -364,10 +411,41 @@ describe('session_list', () => {
     assert.match(text, /s1\s+Fix login bug\s+Alpha Workspace\s+.*\s+running\s+deepseek-chat\s+-/)
   })
 
-  test('session_list falls back to modelSelection.pending when lastUsed is null', async () => {
+  // Regression: the projection's wire view names the future choice `next`, not
+  // `pending`. Reading `pending` made this row render `-` instead of its model.
+  test('session_list renders the model when only modelSelection.next is recorded', async () => {
     const text = await runList({})
 
     assert.match(text, /s2\s+Beta scratch\s+-\s+.*\s+blank\s+deepseek-reasoner\s+-/)
+  })
+
+  test('session_list prefers modelSelection.next over lastUsed', async () => {
+    const ctx = createCtx({
+      sessionController: {
+        list: async () => ({
+          items: [
+            {
+              sessionId: 's1',
+              cwd: alphaDir,
+              projections: {
+                values: {
+                  title: 'Switched model',
+                  modelSelection: {
+                    lastUsed: { provider: 'p1', model: 'model-old' },
+                    next: { provider: 'p1', model: 'model-new' },
+                  },
+                },
+              },
+            },
+          ],
+        }),
+      },
+    })
+
+    const text = await runList({}, ctx)
+
+    assert.match(text, /s1\s+Switched model\s+.*\s+idle\s+model-new\s+-/)
+    assert.doesNotMatch(text, /model-old/)
   })
 
   test('session_list renders "-" for a session without a recorded model', async () => {
@@ -385,7 +463,7 @@ describe('session_list', () => {
               sessionId: 's1',
               cwd: alphaDir,
               projections: {
-                values: { title: 'No model', modelSelection: { lastUsed: null, pending: null } },
+                values: { title: 'No model', modelSelection: { lastUsed: null, next: null } },
               },
             },
           ],

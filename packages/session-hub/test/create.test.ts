@@ -115,11 +115,12 @@ function createCtx(options: CreateCtxOptions = {}) {
     execute: [],
     list: 0,
   }
+  // The host's followup/steer are synchronous: they enqueue and return void.
   const targetAgent = {
-    followup: async (message: AgentMessage): Promise<void> => {
+    followup: (message: AgentMessage): void => {
       calls.followup.push(message)
     },
-    steer: async (message: AgentMessage): Promise<void> => {
+    steer: (message: AgentMessage): void => {
       calls.steer.push(message)
     },
   }
@@ -161,7 +162,7 @@ function createCtx(options: CreateCtxOptions = {}) {
         }
       },
     },
-    workspaceRegistry: { list: async () => workspaces },
+    workspaceRegistry: { list: () => workspaces },
     permissionPresets: { catalog: () => permissionCatalog },
     commands: {
       execute: async (
@@ -521,7 +522,7 @@ describe('session_create', () => {
   test('session_create returns an error text when sessionController is missing', async () => {
     const text = await runCreate(
       {},
-      serviceContext({ workspaceRegistry: { list: async () => workspaces } }),
+      serviceContext({ workspaceRegistry: { list: () => workspaces } }),
     )
 
     assert.equal(text, 'session-hub: sessionController service is unavailable in this profile')

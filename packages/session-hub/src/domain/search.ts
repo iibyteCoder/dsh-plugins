@@ -87,7 +87,7 @@ async function allowedSessionIds(
     return []
   }
 
-  const workspaces = await loadWorkspaces(readServices(ctx).workspaces)
+  const workspaces = loadWorkspaces(readServices(ctx).workspaces)
   const owners = await readOwnerIndex()
   const allowed: string[] = []
 

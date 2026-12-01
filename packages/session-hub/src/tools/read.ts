@@ -193,7 +193,7 @@ async function executeSessionList(
   const services = readServices(ctx)
   const controller = requireController(ctx)
 
-  const workspaces = await loadWorkspaces(services.workspaces)
+  const workspaces = loadWorkspaces(services.workspaces)
   const archived = new Set(archivedSessionIds(services.workspaces))
   const owners = await readOwnerIndex()
 
@@ -291,11 +291,8 @@ async function executeSessionGet(
   const id = sessionIdOf(header) || sessionId
   const ownerId = (await readOwnerIndex())[id]?.ownerSessionId
   const callerId = callerIdOf(exec)
-  const workspaces = await loadWorkspaces(services.workspaces)
-  const workspace = workspaceForSession(
-    { sessionId: id, cwd: header.cwd, workspaceId: header.workspaceId },
-    workspaces,
-  )
+  const workspaces = loadWorkspaces(services.workspaces)
+  const workspace = workspaceForSession({ sessionId: id, cwd: header.cwd }, workspaces)
   const rules: VisibilityRules = {
     scope: policy.scope,
     callerId,
@@ -371,22 +368,27 @@ function buildWorkspaceFilter(
   const needle = nonEmptyString(raw)
   if (needle === '') return null
   return {
-    needle,
     matched: workspaces.filter((workspace) => matchesWorkspace(workspace, needle)),
   }
 }
 
+/**
+ * Whether a row belongs to the requested workspace.
+ *
+ * Ownership is inferred (see `workspaceForSession`): the host exposes no
+ * explicit workspace attribution on a session, so a needle that names no
+ * registered workspace cannot match anything — there is no id to compare
+ * against. A workspace filter is only meaningful within the current registry.
+ */
 function passesWorkspaceFilter(
   item: SessionSummary,
   filter: WorkspaceFilter | null,
   workspaces: readonly WorkspaceSummary[],
 ): boolean {
   if (filter === null) return true
-  if (filter.matched.length > 0) {
-    const workspace = workspaceForSession(item, workspaces)
-    return workspace !== undefined && filter.matched.includes(workspace)
-  }
-  return String(item.workspaceId ?? '').toLowerCase() === filter.needle.toLowerCase()
+  if (filter.matched.length === 0) return false
+  const workspace = workspaceForSession(item, workspaces)
+  return workspace !== undefined && filter.matched.includes(workspace)
 }
 
 function buildOwnerFilter(raw: unknown): string {

@@ -8,9 +8,16 @@
 import type { AgentStatus } from '@deepseek-ai/dsh-agent'
 import type { AgentMessage } from '../shared/types.js'
 
-/** The only list query this plugin issues: an unfiltered listing. */
-export interface SessionQuery {
-  readonly search?: string
+/**
+ * The one list request this plugin issues.
+ *
+ * The host's request carries a persistence cursor and nothing else; the plugin
+ * always asks for the first page, so it sends an empty request. There is no
+ * free-text `search` clause on this call — content search is
+ * `sessionQuery.searchSessions`.
+ */
+export interface SessionListRequest {
+  readonly cursor?: string
 }
 
 /** One recorded model choice: the host stores provider and model together. */
@@ -21,15 +28,17 @@ export interface ModelSelectionRecord {
 }
 
 /**
- * The host's `modelSelection` projection state.
+ * The wire view of the host's `modelSelection` projection.
  *
- * `lastUsed` is the choice of the latest recorded model request; `pending` is a
- * choice recorded for the next step but not yet used. Both are `null` until a
- * model is selected, so neither level may be assumed to exist.
+ * `lastUsed` is the choice of the latest recorded model request; `next` is the
+ * choice the next request will use — the host folds a recorded-but-unused
+ * selection into `next` and falls back to `lastUsed` when there is none, so an
+ * idle session still names its model here. Both are `null` until a model is
+ * selected, so neither field may be assumed to exist.
  */
 export interface SessionModelProjection {
   readonly lastUsed?: ModelSelectionRecord | null
-  readonly pending?: ModelSelectionRecord | null
+  readonly next?: ModelSelectionRecord | null
 }
 
 /**
@@ -81,7 +90,6 @@ export interface SessionSummary extends SessionIdentity {
   readonly running?: unknown
   readonly blank?: unknown
   readonly status?: unknown
-  readonly workspaceId?: unknown
   readonly updatedAt?: unknown
   readonly createdAt?: unknown
   readonly meta?: SessionSummaryMeta
@@ -134,12 +142,16 @@ export interface ModelCatalog {
  * The host's public `Agent` declares these verbs in terms of its own message
  * type; session-hub builds the message by hand (no host runtime import), so
  * the subset is restated here with the plugin's message shape.
+ *
+ * `inject`, `followup` and `steer` are synchronous: the host enqueues the
+ * message and returns `void`, so a delivery failure is a throw, never a
+ * rejected promise. `whenIdle` is the one asynchronous verb.
  */
 export interface TargetAgent {
   readonly status?: AgentStatus
-  inject(message: AgentMessage): Promise<unknown>
-  followup(message: AgentMessage): Promise<unknown>
-  steer(message: AgentMessage): Promise<unknown>
+  inject(message: AgentMessage): void
+  followup(message: AgentMessage): void
+  steer(message: AgentMessage): void
   whenIdle?(): Promise<unknown>
 }
 
@@ -154,7 +166,17 @@ export interface AgentResolution {
 }
 
 export interface SessionController {
-  list(query: SessionQuery): Promise<SessionListValue | undefined>
+  /**
+   * The host's listing call takes the request and, as a second positional
+   * argument, the signal that cancels its persistence reads. The signal is
+   * declared required in the host types and only tolerated as `undefined` by
+   * the current implementation, so every call site passes the slot explicitly
+   * instead of relying on that tolerance.
+   */
+  list(
+    request: SessionListRequest,
+    signal: AbortSignal | undefined,
+  ): Promise<SessionListValue | undefined>
   create(request: SessionCreateRequest): Promise<SessionCreateValue | undefined>
   rename(request: SessionRenameRequest): Promise<unknown>
   selectModel(request: SessionSelectModelRequest): Promise<unknown>
@@ -167,11 +189,6 @@ export interface WorkspaceSummary {
   readonly title?: unknown
   readonly path?: unknown
   readonly sessionIds?: unknown
-}
-
-export interface WorkspaceRegistry {
-  list(): Promise<readonly WorkspaceSummary[] | undefined>
-  readonly archivedSessionIds?: readonly unknown[]
 }
 
 /**
@@ -189,14 +206,17 @@ export interface WorkspaceEntityContract extends WorkspaceSummary {
 }
 
 /**
- * The workspace registry as a membership change reads it.
+ * The host workspace registry.
  *
- * Unlike the projection above, the host's `list()` is synchronous: it returns
- * the in-memory entity cache, so a membership change can resolve the current
- * groups without a host round trip.
+ * `list()` is synchronous: it projects the in-memory entity cache in durable
+ * registry order and performs no persistence reads, so no caller may treat the
+ * result as a promise. The entries are entities, which also serve as the
+ * read-only {@link WorkspaceSummary} a read tool works on. `archivedSessionIds`
+ * is a getter of the same registry.
  */
-export interface WorkspaceEntityRegistry {
+export interface WorkspaceRegistry {
   list(): readonly WorkspaceEntityContract[]
+  readonly archivedSessionIds?: readonly unknown[]
 }
 
 export interface ArchiveSessionRequest {
@@ -213,7 +233,13 @@ export interface WorkspaceController {
   unarchiveSession(request: UnarchiveSessionRequest): Promise<unknown>
 }
 
-/** The live session view: its durable header and event snapshot. */
+/**
+ * The live session view: its durable header and event snapshot.
+ *
+ * `snapshotEvents()` is the host's synchronous event read and is marked
+ * `@deprecated` there ("new calls are prohibited"); the live path still uses it
+ * and should migrate to `sessionQuery`, which is tracked as follow-up work.
+ */
 export interface LiveSession {
   readonly header: Record<string, unknown>
   snapshotEvents(): readonly unknown[]
