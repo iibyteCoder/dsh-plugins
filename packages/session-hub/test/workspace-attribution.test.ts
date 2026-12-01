@@ -14,7 +14,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { describe, test } from 'node:test'
 
-import { workspaceForCwd, workspaceForSession } from '../src/host/session-access.js'
+import { workspaceForCwd, workspaceForSession } from '../src/host/workspace-lookup.js'
 import type { WorkspaceSummary } from '../src/host/contracts.js'
 
 const parentDir = path.resolve('/fixtures/dazhi')

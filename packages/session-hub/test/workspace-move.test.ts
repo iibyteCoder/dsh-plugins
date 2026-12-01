@@ -19,7 +19,8 @@ import {
   detachFrom,
 } from '../src/host/workspace-membership.js'
 import type { WorkspaceEntityContract, WorkspaceSummary } from '../src/host/contracts.js'
-import { planWorkspaceMove, WorkspaceMoveKind } from '../src/domain/workspace-move.js'
+import { planWorkspaceMove } from '../src/domain/workspace-move.js'
+import { WorkspaceMoveKind } from '../src/shared/enums.js'
 import { serviceContext } from './helpers/fixtures.js'
 
 const alphaDir = path.resolve('/fixtures/alpha')

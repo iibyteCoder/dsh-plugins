@@ -24,14 +24,8 @@ import {
   isKnownPreset,
   readPermissionCatalog,
 } from '../host/permission.js'
-import {
-  findSessionItem,
-  findWorkspace,
-  cwdKey,
-  loadWorkspaces,
-  normalizeCwd,
-  workspaceForCwd,
-} from '../host/session-access.js'
+import { findSessionItem } from '../host/session-store.js'
+import { findWorkspace, loadWorkspaces, workspaceForCwd } from '../host/workspace-lookup.js'
 import { readServices, requireController } from '../host/services.js'
 import type {
   SessionController,
@@ -43,6 +37,7 @@ import { asToolArgs, nonEmptyString, stringArg, textOrDash } from '../shared/arg
 import { ToolName } from '../shared/enums.js'
 import { errorMessage, sessionHubText, toErrorText } from '../shared/errors.js'
 import { callerCwdOf, callerIdOf } from '../shared/exec.js'
+import { cwdKey, normalizeCwd } from '../shared/paths.js'
 import type {
   CreatedSessionView,
   DeliveryResult,

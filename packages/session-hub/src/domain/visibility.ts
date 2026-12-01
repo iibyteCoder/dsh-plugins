@@ -13,7 +13,8 @@
  */
 import type { ResolvedFilters, ScopePolicy } from '../config/resolve.js'
 import type { WorkspaceSummary } from '../host/contracts.js'
-import { cwdKey, isWithinPath, matchesWorkspace } from '../host/session-access.js'
+import { matchesWorkspace } from '../host/workspace-lookup.js'
+import { cwdKey, isWithinPath } from '../shared/paths.js'
 
 /** The caller-side facts that decide visibility. */
 export interface VisibilityRules {

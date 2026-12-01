@@ -104,6 +104,20 @@ export enum ChangeKind {
   Skipped = 'skipped',
 }
 
+/**
+ * The three possible effects of a `session_update.workspace` argument.
+ *
+ * `Attach` and `Detach` are host mutations; `Noop` is the idempotent answer to
+ * a request that the current membership already satisfies. The vocabulary sits
+ * with the other closed sets because `shared/types.ts` reports it in a result
+ * view, and `shared` may not reach into `domain`.
+ */
+export enum WorkspaceMoveKind {
+  Attach = 'attach',
+  Detach = 'detach',
+  Noop = 'noop',
+}
+
 /** Outcome of `session_wait`, distinguishing the five terminal states. */
 export enum WaitOutcome {
   Archived = 'archived',

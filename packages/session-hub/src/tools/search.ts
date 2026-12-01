@@ -15,8 +15,8 @@ import { ToolName } from '../shared/enums.js'
 import { sessionHubText, toErrorText } from '../shared/errors.js'
 import { callerCwdOf, callerIdOf } from '../shared/exec.js'
 import { SEARCH_MAX_LIMIT, SEARCH_MIN_LIMIT } from '../shared/limits.js'
+import { cwdKey } from '../shared/paths.js'
 import type { HostContext, ToolExecContext } from '../shared/types.js'
-import { cwdKey } from '../host/session-access.js'
 
 const SESSION_SEARCH_DESCRIPTION = [
   'Search session text and return the best match per session, with its id, title and matching snippet.',

@@ -14,7 +14,7 @@ import { authorizeTarget } from '../domain/authorization.js'
 import { hasModelRequest, resolveModelSelection } from '../domain/model-selection.js'
 import { unknownPresetMessage } from '../domain/permission.js'
 import { applySessionChanges } from '../domain/session-changes.js'
-import { planWorkspaceMove, WorkspaceMoveKind } from '../domain/workspace-move.js'
+import { planWorkspaceMove } from '../domain/workspace-move.js'
 import {
   renderClosed,
   renderOpened,
@@ -23,7 +23,8 @@ import {
 } from '../format/renders.js'
 import type { SessionController } from '../host/contracts.js'
 import { isKnownPreset, readPermissionCatalog } from '../host/permission.js'
-import { findSessionItem, sessionCwd, workspaceName } from '../host/session-access.js'
+import { sessionCwd } from '../host/session-fields.js'
+import { findSessionItem } from '../host/session-store.js'
 import { requireController, requireWorkspaceController } from '../host/services.js'
 import {
   attachTo,
@@ -33,8 +34,9 @@ import {
   memberWorkspacesOf,
   membershipOf,
 } from '../host/workspace-membership.js'
+import { workspaceName } from '../host/workspace-lookup.js'
 import { asToolArgs, stringArg } from '../shared/args.js'
-import { ErrorCode, PermissionSource, ToolName } from '../shared/enums.js'
+import { ErrorCode, PermissionSource, ToolName, WorkspaceMoveKind } from '../shared/enums.js'
 import { errorMessage, sessionHubError, sessionHubText, toErrorText } from '../shared/errors.js'
 import { callerIdOf } from '../shared/exec.js'
 import type {

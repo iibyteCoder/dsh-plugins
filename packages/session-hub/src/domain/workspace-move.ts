@@ -12,20 +12,10 @@
  * the session in exactly the groups it was in.
  */
 import type { WorkspaceSummary } from '../host/contracts.js'
-import { cwdKey, sameWorkspace } from '../host/session-access.js'
+import { sameWorkspace } from '../host/workspace-lookup.js'
 import { sessionHubText } from '../shared/errors.js'
-
-/**
- * The three possible effects of a `session_update.workspace` argument.
- *
- * `Attach` and `Detach` are host mutations; `Noop` is the idempotent answer to
- * a request that the current membership already satisfies.
- */
-export enum WorkspaceMoveKind {
-  Attach = 'attach',
-  Detach = 'detach',
-  Noop = 'noop',
-}
+import { WorkspaceMoveKind } from '../shared/enums.js'
+import { cwdKey } from '../shared/paths.js'
 
 /** What the caller asked for and what the host currently reports. */
 export interface WorkspaceMoveRequest {

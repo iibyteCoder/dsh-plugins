@@ -13,23 +13,25 @@ import { renderSessionDetail, renderSessionList, renderText } from '../format/re
 import { readOwnerIndex } from '../host/owner-index.js'
 import { currentPresetOf } from '../host/permission.js'
 import {
-  archivedSessionIds,
-  cwdKey,
-  eventMessageSummary,
-  listSessionItems,
-  loadWorkspaces,
-  matchesWorkspace,
-  readSessionSnapshot,
-  resolveSessionState,
   sessionCwd,
   sessionIdOf,
   sessionModel,
-  sessionStatus,
   sessionTitle,
   sessionUpdatedAt,
-  workspaceForSession,
+} from '../host/session-fields.js'
+import { eventMessageSummary } from '../host/session-messages.js'
+import { resolveSessionState, sessionStatus } from '../host/session-state.js'
+import {
+  listSessionItems,
+  readSessionSnapshot,
   type SessionSnapshot,
-} from '../host/session-access.js'
+} from '../host/session-store.js'
+import {
+  archivedSessionIds,
+  loadWorkspaces,
+  matchesWorkspace,
+  workspaceForSession,
+} from '../host/workspace-lookup.js'
 import { readServices, requireController } from '../host/services.js'
 import type { SessionSummary, WorkspaceSummary } from '../host/contracts.js'
 import { asToolArgs, integerOption, nonEmptyString, stringArg, textOrDash } from '../shared/args.js'
@@ -51,6 +53,7 @@ import {
   MIN_LIST_OFFSET,
   MIN_RECENT_MESSAGES,
 } from '../shared/limits.js'
+import { cwdKey } from '../shared/paths.js'
 import type {
   HostContext,
   SessionDetail,

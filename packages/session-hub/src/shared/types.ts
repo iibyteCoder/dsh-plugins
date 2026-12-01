@@ -7,7 +7,6 @@
  */
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { WhenRunningPolicy } from '../config/resolve.js'
-import type { WorkspaceMoveKind } from '../domain/workspace-move.js'
 import type {
   ChangeKind,
   MessageKind,
@@ -15,6 +14,7 @@ import type {
   SessionEventKind,
   SessionStatus,
   WaitOutcome,
+  WorkspaceMoveKind,
 } from './enums.js'
 
 /** The single host capability `apply` requires through `inject`. */

@@ -16,8 +16,8 @@ import { HostService } from '../shared/enums.js'
 import { sessionHubText } from '../shared/errors.js'
 import type { HostContext } from '../shared/types.js'
 import type { WorkspaceEntityContract, WorkspaceRegistry, WorkspaceSummary } from './contracts.js'
-import { matchesWorkspace, sameWorkspace } from './session-access.js'
 import { serviceOf } from './services.js'
+import { matchesWorkspace, sameWorkspace } from './workspace-lookup.js'
 
 /** One workspace with both faces a membership change needs. */
 export interface WorkspaceMembership {

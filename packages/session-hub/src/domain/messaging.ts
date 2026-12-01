@@ -23,13 +23,9 @@ import type { AgentStatus } from '@deepseek-ai/dsh-agent'
 
 import { readServices, requireController, serviceOf } from '../host/services.js'
 import type { AgentResolution, AgentRegistry, TargetAgent } from '../host/contracts.js'
-import {
-  eventMessageText,
-  findSessionItem,
-  lastAssistantEvent,
-  readArchivedIds,
-  readSessionSnapshot,
-} from '../host/session-access.js'
+import { eventMessageText, lastAssistantEvent } from '../host/session-messages.js'
+import { findSessionItem, readSessionSnapshot } from '../host/session-store.js'
+import { readArchivedIds } from '../host/workspace-lookup.js'
 import {
   DEFAULT_TIMEOUT_MS,
   MAX_TIMEOUT_MS,

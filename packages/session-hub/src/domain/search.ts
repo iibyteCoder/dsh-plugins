@@ -11,14 +11,9 @@
  */
 import { readOwnerIndex } from '../host/owner-index.js'
 import { executeSessionSearch, requireSessionQuery } from '../host/search.js'
-import {
-  listSessionItems,
-  loadWorkspaces,
-  readSessionTitles,
-  sessionCwd,
-  sessionIdOf,
-  workspaceForSession,
-} from '../host/session-access.js'
+import { sessionCwd, sessionIdOf } from '../host/session-fields.js'
+import { listSessionItems, readSessionTitles } from '../host/session-store.js'
+import { loadWorkspaces, workspaceForSession } from '../host/workspace-lookup.js'
 import { readServices, serviceOf } from '../host/services.js'
 import type { SessionSearchFilter, SessionSearchItem, SessionSearchRequest, SessionSummary } from '../host/contracts.js'
 import { hasAnyFilter, isSessionVisible, type VisibilityRules } from './visibility.js'

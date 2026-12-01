@@ -6,13 +6,13 @@
  */
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 
-import { WorkspaceMoveKind } from '../domain/workspace-move.js'
 import {
   ChangeKind,
   ErrorCode,
   PermissionSource,
   SessionEventKind,
   WaitOutcome,
+  WorkspaceMoveKind,
 } from '../shared/enums.js'
 import { sessionHubError } from '../shared/errors.js'
 import { MAX_RECENT_MESSAGE_CHARS, MAX_REPLY_CHARS, SEARCH_SNIPPET_CHARS } from '../shared/limits.js'
