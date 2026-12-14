@@ -2,7 +2,7 @@
 
 DeepSeek Harness（DSH）的跨会话工具插件：查看、创建、管理会话，并在会话之间**投递消息、请求处理、等待空闲、搜索内容**。
 
-以 DSH `0.2.2-rc.1` 为目标宿主版本，TypeScript 源码；除宿主 runtime resolution 提供的 `@deepseek-ai/schemastery` 外无运行时依赖。测试使用 `tsx --test`。
+以 DSH `0.3.0-rc.1` 为目标宿主版本（开发依赖与宿主版本一一对应，见「[宿主版本对应](#宿主版本对应)」），TypeScript 源码；运行时依赖只有宿主 runtime resolution 提供的 `@deepseek-ai/dsh-tools` 与 `@deepseek-ai/schemastery`。测试使用 `tsx --test`。
 
 ## 概述
 
@@ -73,7 +73,7 @@ DeepSeek Harness（DSH）的跨会话工具插件：查看、创建、管理会�
 - **`enabled: false` 的工具直接消失**：模型工具表里不再出现该工具，调用会得到“未知工具”，而不是运行时报错。
 - **配置来源仍是 profile**：设置页的修改写回同一份 profile 配置；插件没有独立于 profile 的私有配置文件。
 - **非法值回退默认，不抛异常**：字段类型或取值不合法时，该字段回退到该工具的默认值，其余字段不受影响。
-- 构建后的 `lib/` 会保留一条运行时 import `@deepseek-ai/schemastery`，由 DSH runtime resolution 提供；其它 `@deepseek-ai/*` 仍然只是类型 import。
+- 构建后的 `lib/` 会保留两条运行时 import：`@deepseek-ai/dsh-tools`（`defineTool`）与 `@deepseek-ai/schemastery`（配置 schema），都由 DSH runtime resolution 提供；其它 `@deepseek-ai/*` 仍然只是类型 import，不出现在编译产物里。
 
 ### 每工具字段
 
@@ -277,7 +277,7 @@ ${DSH_HOME:-~/.dsh}/storages/session-hub/owners.json
 pnpm install   # 安装 TypeScript、tsx、schemastery 与宿主类型包
 pnpm check     # tsc --noEmit，检查 src 与 test 类型
 pnpm build     # rimraf lib 后 tsc -p tsconfig.build.json，src/ → lib/
-pnpm test      # tsx --test，全部 390 个测试
+pnpm test      # tsx --test，全部 491 个测试
 ```
 
 安装到指定 profile（`lib/` 已被 gitignore，必须先构建）：
@@ -290,7 +290,35 @@ dsh plugin --profile <name> add link:D:\myprojects\projects\dsh-plugins\packages
 - 安装后需重启 DSH 生效；插件通过 `cordis.patch.yml` 向目标 profile 插入 `tool-session-hub` 行。
 - 包入口是 `lib/index.js`，`link:` 安装不会触发构建，缺少 `lib/` 时插件无法加载。
 - 更新代码后重新 `pnpm build` 并重启 DSH；`cordis.patch.yml` 中的 `config` 由 HMR 热重载。
-- `lib/` 中只有 `@deepseek-ai/schemastery` 一条运行时 import，由 DSH runtime resolution 提供，不需要把 schemastery 打进包。
+- `lib/` 中的运行时 import 只有 `@deepseek-ai/dsh-tools` 与 `@deepseek-ai/schemastery` 两条，都由 DSH runtime resolution 提供，不需要把它们打进包。
+
+## 宿主版本对应
+
+插件的 `devDependencies` 必须与**当前运行的宿主**处在同一套版本上，否则 `pnpm check` 校验的是比运行时更旧的类型：宿主 API 变了（例如 0.3 把模型目录从 `sessionController.modelCatalog()` 搬到 `modelController.catalog()`）编译期不会报，只能人工比对宿主源码才发现。
+
+当前开发依赖（`packages/session-hub/package.json`）与本项目测过的宿主 DSH `0.3.0-rc.1` 的对应关系：
+
+| 包 | `devDependencies` | 宿主 `0.3.0-rc.1` 内的实际版本 | 本插件用到的符号 |
+| --- | --- | --- | --- |
+| `@deepseek-ai/cordis` | `~4.2.0` | `4.2.0` | `Context`、`Volatile` |
+| `@deepseek-ai/schemastery` | `3.20.0` | `3.20.0` | `z`（运行时 import） |
+| `@deepseek-ai/dsh-tools` | `0.3.0-rc.1` | `0.3.0-rc.1` | `defineTool`（运行时 import）、`InferArgs`、`ToolDefinition`、`ToolRunContext`、`ParameterSchemaSpec`、`ParameterPropertySpec` |
+| `@deepseek-ai/dsh-agent` | `0.3.0-rc.1` | `0.3.0-rc.1` | `AgentStatus` |
+| `@deepseek-ai/dsh-llm` | `0.3.0-rc.1` | `0.3.0-rc.1` | `ContentBlock` |
+| `@deepseek-ai/dsh-session` | `0.3.0-rc.1` | `0.3.0-rc.1` | 源码目前未直接 import；保留它把宿主会话包锁在同一版本上 |
+
+宿主里的实际版本不需要重启就能读到：安装目录的 `app.asar` 内，`dsh/node_modules/@deepseek-ai/<pkg>/package.json` 的 `version` 就是运行时版本，`dsh/package.json` 是宿主 runtime 自身的版本。
+
+**升级 DSH 之后要做的**：
+
+1. 按上表把 `devDependencies` 里 4 个 `@deepseek-ai/dsh-*`、`schemastery`、`cordis` 改成宿主里的新版本，`pnpm install`；
+2. `pnpm check` —— 我们**直接 import** 的宿主类型如果有签名/成员变化，在这里报出来；
+3. `pnpm check:contracts` —— 插件自己重述的宿主契约（`src/host/contracts.ts`）对着真实宿主源码逐条核对，覆盖 `tsc` 看不到的那一层；
+4. 两条都绿之后再 `pnpm build` / `pnpm test`。
+
+两层检查不可互相替代：`tsc` 只认 `devDependencies` 里的声明文件，`contracts.ts` 里手写的服务形态（`ctx.get('...')` 的返回值）是运行时事实，只有 `check:contracts` 会去读 `app.asar` 里的宿主源码比对。
+
+预发布版本请写精确版本（`0.3.0-rc.1`）或与宿主同一档的 `~`（cordis 的 `~4.2.0`），不要用 `^`：rc 之间也会有破坏性改动，`^` 可能装到与宿主不同的 rc。
 
 ## 已知限制
 
