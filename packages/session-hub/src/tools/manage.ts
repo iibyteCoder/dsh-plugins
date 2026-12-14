@@ -289,7 +289,7 @@ async function executeSessionUpdate(
   // leave a half-applied update behind. Resolution performs no side effects and
   // is decided here because the caller needs the answer before it decides
   // whether the request can be reported as a change list at all.
-  const model = wantsModel ? await resolveModelSelection(controller, args) : null
+  const model = wantsModel ? await resolveModelSelection(ctx, args) : null
   const modelError = model !== null && 'error' in model ? model.error : null
 
   // A model-only request with an unresolvable model has no successful change

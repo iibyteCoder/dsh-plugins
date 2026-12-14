@@ -281,7 +281,7 @@ async function executeSessionCreate(
   // its own line. The session already exists, so a failed change must never turn
   // the create result into a failure.
   const title = policy.allowTitle ? (args.title ?? '') : ''
-  const model = policy.allowModel ? await resolveModelSelection(controller, args) : null
+  const model = policy.allowModel ? await resolveModelSelection(ctx, args) : null
   const permission = await decideCreatePermission(ctx, settings, args, exec, controller)
   const changes = await applySessionChanges(
     ctx,

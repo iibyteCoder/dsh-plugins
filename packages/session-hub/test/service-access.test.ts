@@ -70,6 +70,7 @@ const sessionHeader = {
  */
 const GUARDED_SERVICES = [
   'sessionController',
+  'modelController',
   'workspaceRegistry',
   'workspaceController',
   'sessions',
@@ -184,13 +185,13 @@ function createHostServices(overrides: HostServiceOverrides = {}): {
         return {}
       },
       selectModel: async () => ({}),
-      modelCatalog: async () => ({ groups: [] }),
       resolveAgent: async (sessionId: string) => {
         calls.resolveAgent.push(sessionId)
         return { agent }
       },
       cancel: async () => ({}),
     },
+    modelController: { catalog: async () => ({ groups: [] }) },
     workspaceRegistry: { list: () => [workspace], archivedSessionIds: [] },
     workspaceController: {
       archiveSession: async (request: unknown) => {

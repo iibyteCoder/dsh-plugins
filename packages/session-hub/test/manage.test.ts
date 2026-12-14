@@ -58,7 +58,8 @@ const catalog = {
 interface ManageCalls {
   rename: unknown[]
   selectModel: unknown[]
-  modelCatalog: number
+  /** How often the model catalog was read for a model-without-provider lookup. */
+  catalog: number
   archiveSession: unknown[]
   unarchiveSession: unknown[]
   /** One recorded `/permission <preset>` execution. */
@@ -150,7 +151,7 @@ function createCtx(options: ManageCtxOptions = {}) {
   const calls: ManageCalls = {
     rename: [],
     selectModel: [],
-    modelCatalog: 0,
+    catalog: 0,
     archiveSession: [],
     unarchiveSession: [],
     execute: [],
@@ -174,14 +175,16 @@ function createCtx(options: ManageCtxOptions = {}) {
         calls.selectModel.push(request)
         return {}
       },
-      modelCatalog: async (): Promise<unknown> => {
-        calls.modelCatalog += 1
-        return catalog
-      },
       // A permission change resumes the session when no live agent exists.
       resolveAgent: async (sessionId: string): Promise<unknown> => ({
         agent: { id: `agent-of-${sessionId}` },
       }),
+    },
+    modelController: {
+      catalog: async (): Promise<unknown> => {
+        calls.catalog += 1
+        return catalog
+      },
     },
     workspaceController: {
       archiveSession: async (request: unknown): Promise<unknown> => {
@@ -274,7 +277,7 @@ describe('session_update / close / open', () => {
 
     assert.equal(text, ['已更新会话 target', '- title: Renamed'].join('\n'))
     assert.deepEqual(calls.rename, [{ sessionId: 'target', title: 'Renamed' }])
-    assert.equal(calls.modelCatalog, 0)
+    assert.equal(calls.catalog, 0)
   })
 
   test('session_update rejects a non-owner without confirmation and applies nothing', async () => {
@@ -286,7 +289,7 @@ describe('session_update / close / open', () => {
     assert.equal(text, confirmErrorText('target'))
     assert.deepEqual(calls.rename, [])
     assert.deepEqual(calls.selectModel, [])
-    assert.equal(calls.modelCatalog, 0)
+    assert.equal(calls.catalog, 0)
   })
 
   test('session_update allows a non-owner with confirm: true', async () => {
@@ -356,7 +359,7 @@ describe('session_update / close / open', () => {
 
     const text = await run('session_update', { session_id: 'target', model: 'model-a' }, ctx)
 
-    assert.equal(calls.modelCatalog, 1)
+    assert.equal(calls.catalog, 1)
     assert.deepEqual(calls.selectModel, [{ sessionId: 'target', provider: 'p1', model: 'model-a' }])
     assert.equal(text, ['已更新会话 target', '- model: p1/model-a'].join('\n'))
   })
@@ -376,7 +379,7 @@ describe('session_update / close / open', () => {
       ctx,
     )
 
-    assert.equal(calls.modelCatalog, 0)
+    assert.equal(calls.catalog, 0)
     assert.deepEqual(calls.selectModel, [
       { sessionId: 'target', provider: 'p2', model: 'model-b', reasoningEffort: 'high' },
     ])
@@ -413,7 +416,7 @@ describe('session_update / close / open', () => {
     const text = await run('session_update', { session_id: 'target', reasoning_effort: 'high' }, ctx)
 
     assert.equal(text, 'session-hub: reasoning_effort requires model')
-    assert.equal(calls.modelCatalog, 0)
+    assert.equal(calls.catalog, 0)
   })
 
   test('session_update requires model when only provider is given', async () => {
@@ -429,13 +432,49 @@ describe('session_update / close / open', () => {
   test('session_update reports model catalog failures', async () => {
     await recordOwner('target', callerId)
     const { ctx, calls } = createCtx()
-    ctx.sessionController.modelCatalog = async () => {
+    ctx.modelController.catalog = async () => {
       throw new Error('boom')
     }
 
     const text = await run('session_update', { session_id: 'target', model: 'model-a' }, ctx)
 
     assert.equal(text, 'session-hub: model catalog unavailable: boom')
+    assert.deepEqual(calls.selectModel, [])
+  })
+
+  test('session_update reports a profile without a model controller', async () => {
+    await recordOwner('target', callerId)
+    const { ctx, calls } = createCtx({ without: ['modelController'] })
+
+    const text = await run('session_update', { session_id: 'target', model: 'model-a' }, ctx)
+
+    assert.equal(
+      text,
+      'session-hub: model catalog unavailable: modelController service is unavailable in this profile',
+    )
+    assert.equal(calls.catalog, 0)
+    assert.deepEqual(calls.selectModel, [])
+  })
+
+  test('session_update reports a catalog payload without provider groups', async () => {
+    await recordOwner('target', callerId)
+    const { ctx, calls } = createCtx()
+    ctx.modelController.catalog = async () => undefined
+
+    const text = await run('session_update', { session_id: 'target', model: 'model-a' }, ctx)
+
+    assert.equal(text, 'session-hub: model catalog unavailable: the host returned no provider groups')
+    assert.deepEqual(calls.selectModel, [])
+  })
+
+  test('session_update reports a malformed provider group list', async () => {
+    await recordOwner('target', callerId)
+    const { ctx, calls } = createCtx()
+    ctx.modelController.catalog = async () => ({ groups: 'p1' })
+
+    const text = await run('session_update', { session_id: 'target', model: 'model-a' }, ctx)
+
+    assert.equal(text, 'session-hub: model catalog unavailable: the host returned no provider groups')
     assert.deepEqual(calls.selectModel, [])
   })
 

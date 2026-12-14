@@ -188,6 +188,13 @@ export enum HostService {
   SessionQuery = 'sessionQuery',
   Commands = 'commands',
   PermissionPresets = 'permissionPresets',
+  /**
+   * Owner of the routable model catalog (`models/catalog`).
+   *
+   * DSH 0.3 moved it off {@link HostService.SessionController}; a profile whose
+   * host has no LLM registry does not provide it.
+   */
+  ModelController = 'modelController',
 }
 
 /** The `owner` filter sentinel values of `session_list`; any other value is a session id. */

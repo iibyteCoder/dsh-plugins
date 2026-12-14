@@ -87,7 +87,6 @@ function fakeController(
       calls.selectModel.push(request)
       return {}
     },
-    modelCatalog: async () => ({ groups: [] }),
     resolveAgent: async () => undefined,
     ...overrides,
   }
@@ -301,7 +300,6 @@ function createToolCtx() {
         return {}
       },
       list: async (): Promise<unknown> => ({ items: [] }),
-      modelCatalog: async (): Promise<unknown> => ({ groups: [] }),
       resolveAgent: async (): Promise<unknown> => ({ agent: targetAgent }),
     },
     workspaceRegistry: { list: (): unknown => [] },

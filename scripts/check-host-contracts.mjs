@@ -41,10 +41,11 @@ const CONTRACTS_FILE = join(REPO_ROOT, 'packages', 'session-hub', 'src', 'host',
 const PACKAGE_ROOTS = ['dsh/node_modules/@deepseek-ai', 'node_modules/@deepseek-ai']
 
 /**
- * Host packages whose `src/**` is needed. The first six are the services the
+ * Host packages whose `src/**` is needed. The service packages are the ones the
  * contract calls directly; `dsh-commands` and `dsh-api-workspace-controller`
  * are here because `Commands.execute` and `WorkspaceController.archiveSession`
- * are only declared there.
+ * are only declared there, and `dsh-api-settings-controller` because the model
+ * catalog moved onto its `ModelController` service in the 0.3 host.
  */
 const HOST_PACKAGES = [
   'dsh-api-session-controller',
@@ -55,6 +56,7 @@ const HOST_PACKAGES = [
   'dsh-agent',
   'dsh-commands',
   'dsh-api-workspace-controller',
+  'dsh-api-settings-controller',
 ]
 
 /**
@@ -73,9 +75,9 @@ const METHOD_CHECKS = [
   { contract: 'SessionController', method: 'create', pkg: 'dsh-api-session-controller', anchor: 'SessionCreateRequest' },
   { contract: 'SessionController', method: 'rename', pkg: 'dsh-api-session-controller', anchor: 'SessionRenameRequest' },
   { contract: 'SessionController', method: 'selectModel', pkg: 'dsh-api-session-controller', anchor: 'SessionSelectModelRequest' },
-  { contract: 'SessionController', method: 'modelCatalog', pkg: 'dsh-api-session-controller', anchor: 'ModelCatalog' },
   { contract: 'SessionController', method: 'resolveAgent', pkg: 'dsh-api-session-controller', anchor: 'ApiSessionAgentResult' },
   { contract: 'SessionAgentResolver', method: 'resolveAgent', pkg: 'dsh-api-session-controller', anchor: 'ApiSessionAgentResult' },
+  { contract: 'ModelController', method: 'catalog', pkg: 'dsh-api-settings-controller', anchor: 'ModelCatalog' },
   { contract: 'TargetAgent', method: 'inject', pkg: 'dsh-agent', anchor: 'UserMessage' },
   { contract: 'TargetAgent', method: 'followup', pkg: 'dsh-agent', anchor: 'UserMessage' },
   { contract: 'TargetAgent', method: 'steer', pkg: 'dsh-agent', anchor: 'UserMessage' },

@@ -60,7 +60,8 @@ interface CreateCalls {
   create: unknown[]
   rename: unknown[]
   selectModel: unknown[]
-  modelCatalog: number
+  /** How often the model catalog was read for a model-without-provider lookup. */
+  catalog: number
   resolveAgent: string[]
   followup: AgentMessage[]
   steer: AgentMessage[]
@@ -108,7 +109,7 @@ function createCtx(options: CreateCtxOptions = {}) {
     create: [],
     rename: [],
     selectModel: [],
-    modelCatalog: 0,
+    catalog: 0,
     resolveAgent: [],
     followup: [],
     steer: [],
@@ -139,10 +140,6 @@ function createCtx(options: CreateCtxOptions = {}) {
         calls.selectModel.push(request)
         return {}
       },
-      modelCatalog: async (): Promise<unknown> => {
-        calls.modelCatalog += 1
-        return catalog
-      },
       resolveAgent: async (sessionId: string): Promise<unknown> => {
         calls.resolveAgent.push(sessionId)
         return { agent: targetAgent }
@@ -160,6 +157,12 @@ function createCtx(options: CreateCtxOptions = {}) {
             },
           ],
         }
+      },
+    },
+    modelController: {
+      catalog: async (): Promise<unknown> => {
+        calls.catalog += 1
+        return catalog
       },
     },
     workspaceRegistry: { list: () => workspaces },
@@ -371,7 +374,7 @@ describe('session_create', () => {
     )
 
     assert.deepEqual(calls.create, [{}])
-    assert.equal(calls.modelCatalog, 0)
+    assert.equal(calls.catalog, 0)
     assert.deepEqual(calls.selectModel, [
       { sessionId: 'new-session', provider: 'p2', model: 'model-b', reasoningEffort: 'low' },
     ])
@@ -384,7 +387,7 @@ describe('session_create', () => {
 
     const text = await runCreate({ model: 'model-a' }, ctx)
 
-    assert.equal(calls.modelCatalog, 1)
+    assert.equal(calls.catalog, 1)
     assert.deepEqual(calls.selectModel, [{ sessionId: 'new-session', provider: 'p1', model: 'model-a' }])
     assert.match(text, /^- model: p1\/model-a$/m)
   })
@@ -406,6 +409,35 @@ describe('session_create', () => {
     assert.deepEqual(calls.selectModel, [])
     assert.match(text, /^已创建会话 new-session$/m)
     assert.match(text, /^- model: 失败（session-hub: model "nope" is not routable）$/m)
+  })
+
+  test('session_create keeps the session when the profile has no model controller', async () => {
+    const { ctx, calls } = createCtx({ without: ['modelController'] })
+
+    const text = await runCreate({ model: 'model-a' }, ctx)
+
+    assert.deepEqual(calls.create, [{}])
+    assert.equal(calls.catalog, 0)
+    assert.deepEqual(calls.selectModel, [])
+    assert.match(text, /^已创建会话 new-session$/m)
+    assert.match(
+      text,
+      /^- model: 失败（session-hub: model catalog unavailable: modelController service is unavailable in this profile）$/m,
+    )
+  })
+
+  test('session_create keeps the session when the model catalog call fails', async () => {
+    const { ctx, calls } = createCtx()
+    ctx.modelController.catalog = async () => {
+      throw new Error('boom')
+    }
+
+    const text = await runCreate({ model: 'model-a' }, ctx)
+
+    assert.deepEqual(calls.create, [{}])
+    assert.deepEqual(calls.selectModel, [])
+    assert.match(text, /^已创建会话 new-session$/m)
+    assert.match(text, /^- model: 失败（session-hub: model catalog unavailable: boom）$/m)
   })
 
   test('session_create keeps the session when only reasoning_effort is given', async () => {
@@ -745,7 +777,7 @@ describe('session_create', () => {
 
     const text = await runCreate({ model: 'model-a', provider: 'p1' }, ctx, defaultExec, settings)
 
-    assert.equal(calls.modelCatalog, 0)
+    assert.equal(calls.catalog, 0)
     assert.deepEqual(calls.selectModel, [])
     assert.doesNotMatch(text, /^- model:/m)
   })

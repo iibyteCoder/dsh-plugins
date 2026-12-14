@@ -15,6 +15,7 @@ import { sessionHubText } from '../shared/errors.js'
 import type { HostContext } from '../shared/types.js'
 import type {
   AgentRegistry,
+  ModelController,
   SessionController,
   SessionRegistry,
   WorkspaceController,
@@ -84,4 +85,19 @@ export function requireWorkspaceController(ctx: HostContext): WorkspaceControlle
     )
   }
   return workspaceController
+}
+
+/**
+ * Return the model controller, or `undefined` when this host has none.
+ *
+ * The catalog is not required for every tool call, and DSH 0.3 mounts the
+ * service only while the LLM registry is composed, so the caller gets the
+ * absence as a value and decides how to degrade.
+ */
+export function modelControllerOf(ctx: HostContext): ModelController | undefined {
+  const service = serviceOf(ctx, HostService.ModelController) as
+    | ModelController
+    | null
+    | undefined
+  return service ?? undefined
 }

@@ -123,17 +123,44 @@ export interface SessionSelectModelRequest {
   readonly reasoningEffort?: string
 }
 
+/** One model offered by a provider group of the model catalog. */
 export interface ModelCatalogModel {
   readonly id?: unknown
 }
 
+/**
+ * One provider and the models it currently offers.
+ *
+ * `id` is the provider id; the host also sends the provider's display `name`,
+ * which no reader of this plugin needs.
+ */
 export interface ModelCatalogGroup {
   readonly id?: unknown
   readonly models?: readonly ModelCatalogModel[]
 }
 
-export interface ModelCatalog {
+/**
+ * The payload of `modelController.catalog()`.
+ *
+ * The host's own `ModelCatalog` also carries `default`, `routableProviders` and
+ * `failures`; session-hub reads only the provider-grouped models, so only
+ * `groups` is declared and the other fields are ignored instead of mirrored.
+ */
+export interface ModelCatalogValue {
   readonly groups?: readonly ModelCatalogGroup[]
+}
+
+/**
+ * The host service that owns the routable model catalog.
+ *
+ * DSH 0.3 moved the catalog off `sessionController` onto this service, whose
+ * Remote namespace is `models` and whose endpoint is `models/catalog`. It is
+ * mounted only while the host's LLM registry and Agent default-model service
+ * exist, so a profile without them does not provide it.
+ */
+export interface ModelController {
+  /** Every currently routable model, grouped by provider. */
+  catalog(): Promise<Readonly<ModelCatalogValue>>
 }
 
 /**
@@ -180,7 +207,6 @@ export interface SessionController {
   create(request: SessionCreateRequest): Promise<SessionCreateValue | undefined>
   rename(request: SessionRenameRequest): Promise<unknown>
   selectModel(request: SessionSelectModelRequest): Promise<unknown>
-  modelCatalog(): Promise<ModelCatalog | undefined>
   resolveAgent(sessionId: string): Promise<AgentResolution | undefined>
 }
 
