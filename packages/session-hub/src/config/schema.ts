@@ -2,8 +2,9 @@
  * The host-facing config schema.
  *
  * `Config` is the single source of truth for every knob the plugin accepts:
- * the profile's `cordis.patch.yml` is validated against it, and
- * `config/resolve.ts` derives the runtime settings from the same schema.
+ * the profile's `cordis.patch.yml` is validated against it, the settings service
+ * renders its editable form from it, and `config/resolve.ts` derives the runtime
+ * settings from the same schema.
  *
  * The schema owns no literal of its own, in either dimension:
  *
@@ -12,10 +13,33 @@
  *   together;
  * - every closed vocabulary comes from `shared/enums.ts`, so the accepted
  *   spelling of `scope`, `confirm`, `status`, … is stated once for the schema,
- *   the tool layer and the tests.
+ *   the tool layer and the tests;
+ * - the per-tool key set is derived from `ToolName`, so the schema cannot offer
+ *   a key the plugin does not register, nor miss one it does.
+ *
+ * ## Why the four policy nodes are volatile
+ *
+ * A field only appears in the settings service's form — and can only be written
+ * through it — when the schema marks it volatile (`settings/src/schema.ts`,
+ * `volatileForm`). Marking a node volatile changes what validation returns for
+ * it: schemastery wraps it in a `Volatile` reference whose `get()` returns the
+ * *current* snapshot, and the loader commits a later config into that same
+ * reference instead of remounting the plugin. That is the whole hot-update
+ * mechanism, so nothing here caches, versions or notifies: the reading side
+ * (`config/live.ts`) only has to call `.get()` when it needs the values, and
+ * `index.ts` decides when that is.
+ *
+ * Volatility is per *node*, not per field: schemastery forbids marking a field
+ * inside a `dict` (the container would give it a wildcard path), and the
+ * settings projection only recurses through `type === 'object'` nodes. `tools`
+ * is therefore an object with one fixed key per tool rather than
+ * `z.dict(ToolPolicy)`; each tool's own policy fields stay plain values that
+ * travel inside the volatile node.
  *
  * `@deepseek-ai/schemastery` is provided by the DSH runtime resolution, so the
- * built plugin keeps one copy of the schema engine instead of bundling it.
+ * built plugin keeps one copy of the schema engine instead of bundling it. The
+ * `Volatile` type is imported from cordis (which re-exports it from cosmokit)
+ * and is erased at build time.
  *
  * The exported interfaces spell out the schema output once. `declaration`
  * emit needs named types here: schemastery's inferred object types reference
@@ -28,6 +52,7 @@
  * drifts from it fails to compile on the annotation line.
  */
 import z from '@deepseek-ai/schemastery'
+import type { Volatile } from '@deepseek-ai/cordis'
 
 import {
   ConfirmPolicy,
@@ -36,6 +61,8 @@ import {
   PermissionScope,
   PermissionTargets,
   StatusFilter,
+  TOOL_NAMES,
+  ToolName,
   WakeDelivery,
 } from '../shared/enums.js'
 import {
@@ -51,6 +78,7 @@ import {
   MIN_RECENT_MESSAGES,
   MIN_REPLY_MAX_CHARS,
   MIN_TIMEOUT_MS,
+  SEARCH_DEFAULT_LIMIT,
 } from '../shared/limits.js'
 
 /** Validated output of one {@link ToolPolicy}. */
@@ -75,23 +103,41 @@ export interface ToolPolicyValues {
   replyMaxChars: number
 }
 
-/** Validated output of {@link PermissionConfig}. */
+/** Validated output of the `tools` node: one policy per tool, keyed by name. */
+export type ToolPoliciesValues = Record<ToolName, ToolPolicyValues>
+
+/** Validated output of the `ownership` node. */
+export interface OwnershipValues {
+  /** Whether a session this plugin creates is written to the owner index. */
+  record: boolean
+}
+
+/** Validated output of the `permission` node. */
 export interface PermissionConfigValues {
   inherit: boolean
   defaultPreset: string
 }
 
-/** Validated output of {@link Config}. */
+/** Validated output of the `filters` node. */
+export interface FiltersValues {
+  allowWorkspaces: string[]
+  denyWorkspaces: string[]
+  allowSessions: string[]
+  denySessions: string[]
+}
+
+/**
+ * Validated output of {@link Config}.
+ *
+ * Every node is a live reference rather than a value snapshot: the host may
+ * commit a new config into it while the plugin is running, so a consumer reads
+ * `.get()` at the moment it needs the values (see `config/live.ts`).
+ */
 export interface ConfigValues {
-  tools: Record<string, ToolPolicyValues>
-  ownership: { record: boolean }
-  permission: PermissionConfigValues
-  filters: {
-    allowWorkspaces: string[]
-    denyWorkspaces: string[]
-    allowSessions: string[]
-    denySessions: string[]
-  }
+  readonly tools: Volatile<ToolPoliciesValues>
+  readonly ownership: Volatile<OwnershipValues>
+  readonly permission: Volatile<PermissionConfigValues>
+  readonly filters: Volatile<FiltersValues>
 }
 
 /** Policy applied to one tool; every field has a conservative default. */
@@ -148,6 +194,55 @@ export const ToolPolicy: Schemastery<Record<string, unknown>, ToolPolicyValues> 
 })
 
 /**
+ * The historical default policy of each tool, as a deviation from
+ * {@link ToolPolicy}.
+ *
+ * These are the only two tools that ever differed from the generic policy:
+ * search has its own page size because the query backend returns one page, and
+ * `session_update` has always allowed editing the caller's own session. Every
+ * other tool restates nothing. Keeping the table here — attached to the schema
+ * default of that tool — means a validated config already carries the policy
+ * the plugin runs with, so the resolver has no second copy to drift from.
+ */
+export const TOOL_POLICY_DEFAULTS: Readonly<Record<ToolName, Partial<ToolPolicyValues>>> = {
+  [ToolName.SessionList]: {},
+  [ToolName.SessionGet]: {},
+  [ToolName.SessionSearch]: { limit: SEARCH_DEFAULT_LIMIT },
+  [ToolName.SessionCreate]: {},
+  [ToolName.SessionUpdate]: { allowSelf: true },
+  [ToolName.SessionClose]: {},
+  [ToolName.SessionOpen]: {},
+  [ToolName.SessionSend]: {},
+  [ToolName.SessionWake]: {},
+  [ToolName.SessionWait]: {},
+}
+
+/** One tool's policy schema, carrying its own (empty) partial default. */
+const DefaultToolPolicy = ToolPolicy.default(TOOL_POLICY_DEFAULTS[ToolName.SessionList])
+
+/**
+ * The per-tool policy schemas, keyed by the tool name vocabulary.
+ *
+ * `Object.fromEntries` cannot infer an enum-keyed map, so the one cast here
+ * states the key set the map is built to; the drift test asserts the runtime
+ * keys against `ToolName` as well, because a cast is a promise, not a proof.
+ */
+const TOOL_POLICY_SCHEMAS = Object.fromEntries(
+  TOOL_NAMES.map((name) => [name, ToolPolicy.default(TOOL_POLICY_DEFAULTS[name])]),
+) as Readonly<Record<ToolName, typeof DefaultToolPolicy>>
+
+/**
+ * The `tools` node: exactly one fixed key per {@link ToolName}.
+ *
+ * The key set is derived from the enum rather than written out again, so the
+ * schema and the registry cannot drift. The shape is an object (not a dict)
+ * because a dict has no fixed path: schemastery rejects a volatile field inside
+ * one, and the settings projection does not descend into one.
+ */
+const ToolPolicies: Schemastery<Record<string, unknown>, ToolPoliciesValues> =
+  z.object(TOOL_POLICY_SCHEMAS)
+
+/**
  * Whether a new session inherits the creating session's permission preset.
  *
  * `inherit` copies the caller's current preset, which is what makes a nested
@@ -163,15 +258,31 @@ export const PermissionConfig: Schemastery<Record<string, unknown>, PermissionCo
   defaultPreset: z.string().default(''),
 })
 
-/** The whole plugin config; an absent field always falls back to its default. */
+/**
+ * The whole plugin config; an absent field always falls back to its default.
+ *
+ * The four nodes are marked volatile so the settings service can show and edit
+ * them live; `.default({})` supplies the value an absent node means. The order
+ * of `.default().volatile()` is deliberate and equivalent at runtime to
+ * `.volatile().default()` — both end up `Volatile<T>` instead of
+ * `Volatile<T | undefined>` — but reads as "a default, kept live".
+ */
 export const Config: Schemastery<Record<string, unknown>, ConfigValues> = z.object({
-  tools: z.dict(ToolPolicy).default({}),
-  ownership: z.object({ record: z.boolean().default(true) }).default({}),
-  permission: PermissionConfig.default({}),
-  filters: z.object({
-    allowWorkspaces: z.array(z.string()).default([]),
-    denyWorkspaces: z.array(z.string()).default([]),
-    allowSessions: z.array(z.string()).default([]),
-    denySessions: z.array(z.string()).default([]),
-  }).default({}),
+  tools: ToolPolicies.default({}).volatile(),
+  ownership: z
+    .object({
+      record: z.boolean().default(true),
+    })
+    .default({})
+    .volatile(),
+  permission: PermissionConfig.default({}).volatile(),
+  filters: z
+    .object({
+      allowWorkspaces: z.array(z.string()).default([]),
+      denyWorkspaces: z.array(z.string()).default([]),
+      allowSessions: z.array(z.string()).default([]),
+      denySessions: z.array(z.string()).default([]),
+    })
+    .default({})
+    .volatile(),
 })

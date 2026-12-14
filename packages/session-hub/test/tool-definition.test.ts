@@ -38,7 +38,7 @@ import {
   withTolerantArguments,
 } from '../src/tools/tool-definition.js'
 import { executeTool, serviceContext, toolByName } from './helpers/fixtures.js'
-import { createSettings } from './helpers/settings.js'
+import { createSettings, fixedSettings } from './helpers/settings.js'
 
 /** The read-only tools the first migration batch covers. */
 const MIGRATED_TOOLS = ['session_list', 'session_get', 'session_search', 'session_wait'] as const
@@ -71,10 +71,11 @@ const VARIANTS: readonly (readonly [string, ResolvedSettings])[] = [
 
 /** The four migrated tools built from one config, in registration order. */
 function migratedTools(settings: ResolvedSettings): ToolDefinition[] {
+  const readSettings = fixedSettings(settings)
   return [
-    ...createReadTools(ctx, settings),
-    createSearchTool(ctx, settings),
-    ...createSendTools(ctx, settings),
+    ...createReadTools(ctx, readSettings),
+    createSearchTool(ctx, readSettings),
+    ...createSendTools(ctx, readSettings),
   ].filter((tool) => (MIGRATED_TOOLS as readonly string[]).includes(tool.name))
 }
 

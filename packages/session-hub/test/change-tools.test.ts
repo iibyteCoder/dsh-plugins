@@ -43,7 +43,7 @@ import {
   serviceContext,
   toolByName,
 } from './helpers/fixtures.js'
-import { createSettings } from './helpers/settings.js'
+import { createSettings, fixedSettings } from './helpers/settings.js'
 
 /** The six change tools this batch migrates. */
 const MIGRATED_TOOLS = [
@@ -100,10 +100,11 @@ const VARIANTS: readonly (readonly [string, ResolvedSettings])[] = [
 
 /** The six migrated tools built from one config, in registration order. */
 function changeTools(settings: ResolvedSettings): ToolDefinition[] {
+  const readSettings = fixedSettings(settings)
   return [
-    createSessionCreateTool(ctx, settings),
-    ...createManageTools(ctx, settings),
-    ...createSendTools(ctx, settings),
+    createSessionCreateTool(ctx, readSettings),
+    ...createManageTools(ctx, readSettings),
+    ...createSendTools(ctx, readSettings),
   ].filter((tool) => (MIGRATED_TOOLS as readonly string[]).includes(tool.name))
 }
 

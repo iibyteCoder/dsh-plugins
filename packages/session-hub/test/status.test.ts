@@ -24,7 +24,7 @@ import {
   toolByName,
   type FakeExec,
 } from './helpers/fixtures.js'
-import { createSettings } from './helpers/settings.js'
+import { createSettings, fixedSettings } from './helpers/settings.js'
 
 const callerId = 'caller'
 const rootDir = path.resolve('/fixtures/status')
@@ -54,7 +54,7 @@ function ctxWith(rows: readonly Row[], archived: readonly string[], agentStatus:
 const exec: FakeExec = { agent: { id: callerId }, signal: undefined }
 
 async function listStatus(ctx: HostContext, id: string): Promise<string> {
-  const tool = toolByName(createReadTools(ctx, createSettings()), 'session_list')
+  const tool = toolByName(createReadTools(ctx, fixedSettings(createSettings())), 'session_list')
   const text = await executeTool(tool, {}, exec)
   const line = text.split('\n').find((candidate) => candidate.startsWith(`${id} `))
   assert.ok(line !== undefined, `session_list did not render "${id}"`)
@@ -66,7 +66,7 @@ async function listStatus(ctx: HostContext, id: string): Promise<string> {
 }
 
 async function getStatus(ctx: HostContext, id: string): Promise<string> {
-  const tool = toolByName(createReadTools(ctx, createSettings()), 'session_get')
+  const tool = toolByName(createReadTools(ctx, fixedSettings(createSettings())), 'session_get')
   const text = await executeTool(tool, { session_id: id }, exec)
   const line = text.split('\n').find((candidate) => candidate.startsWith('- status: '))
   assert.ok(line !== undefined, `session_get did not render a status for "${id}"`)

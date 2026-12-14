@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { describe, test } from 'node:test'
 
 import type { ToolPolicyValues } from '../src/config/schema.js'
 import { Config, ToolPolicy } from '../src/config/schema.js'
+import { CONFIG_NAMESPACE } from '../src/config/namespace.js'
 import {
   DEFAULT_SETTINGS,
   DEFAULT_TOOL_POLICIES,
@@ -31,6 +33,7 @@ import {
   MIN_RECENT_MESSAGES,
   MIN_REPLY_MAX_CHARS,
   MIN_TIMEOUT_MS,
+  SEARCH_DEFAULT_LIMIT,
 } from '../src/shared/limits.js'
 
 /** The generic, schema-level defaults. */
@@ -103,17 +106,54 @@ const EXPECTED_DEFAULTS: readonly (readonly [ToolName, Partial<ToolPolicyValues>
 describe('config', () => {
   test('the schemastery schema exposes the documented defaults', () => {
     assert.deepEqual(ToolPolicy({}), SCHEMA_DEFAULTS)
-    assert.deepEqual(Config({}), {
-      tools: {},
-      ownership: { record: true },
-      permission: { inherit: true, defaultPreset: '' },
-      filters: {
-        allowWorkspaces: [],
-        denyWorkspaces: [],
-        allowSessions: [],
-        denySessions: [],
-      },
+
+    const config = Config({})
+    // The schema's per-tool defaults and the settings the resolver would run
+    // with are the same object graph, so the policy a validated config carries
+    // cannot drift from the policy the tools actually use.
+    assert.deepEqual(config.tools.get(), DEFAULT_TOOL_POLICIES)
+    assert.deepEqual(
+      config.tools.get().session_search.limit,
+      SEARCH_DEFAULT_LIMIT,
+    )
+    assert.deepEqual(config.ownership.get(), { record: true })
+    assert.deepEqual(config.permission.get(), { inherit: true, defaultPreset: '' })
+    assert.deepEqual(config.filters.get(), {
+      allowWorkspaces: [],
+      denyWorkspaces: [],
+      allowSessions: [],
+      denySessions: [],
     })
+  })
+
+  test('every policy node is a live reference, so a later config can reach it', () => {
+    // The settings service shows and writes only these nodes; a plain value here
+    // would mean the plugin can only ever see the config it mounted with.
+    for (const config of [Config({}), Config({ tools: { session_list: { enabled: false } } })]) {
+      assert.equal(typeof config.tools.get, 'function')
+      assert.equal(typeof config.ownership.get, 'function')
+      assert.equal(typeof config.permission.get, 'function')
+      assert.equal(typeof config.filters.get, 'function')
+    }
+  })
+
+  test('the tools node carries one fixed key per tool name, and no others', () => {
+    // A dict-shaped node would accept any key and — because schemastery only
+    // wraps fixed paths — could not be volatile, so the settings form would
+    // render nothing. The equality is asserted in both directions, which is what
+    // catches a tool added to the enum but not to the schema.
+    const keys = Object.keys(Config({}).tools.get()).sort()
+    assert.deepEqual(keys, Object.values(ToolName).sort())
+  })
+
+  test('a configured tool value survives validation inside the live node', () => {
+    const config = Config({ tools: { session_list: { enabled: false, limit: 5 } } })
+    const tools = config.tools.get()
+
+    assert.equal(tools.session_list.enabled, false)
+    assert.equal(tools.session_list.limit, 5)
+    // Every other tool keeps the schema default instead of disappearing.
+    assert.deepEqual(tools.session_get, SCHEMA_DEFAULTS)
   })
 
   test('every tool starts from its documented default', () => {
@@ -342,6 +382,17 @@ describe('config', () => {
     const settings = resolveSettings({ permission: { defaultPreset: 'read-only' } })
 
     assert.deepEqual(settings.permission, { inherit: true, defaultPreset: 'read-only' })
+  })
+})
+
+describe('config namespace', () => {
+  test('is the profile entry id the plugin ships', () => {
+    // The settings service keys descriptors by the profile entry id, so a
+    // client page that hard-codes anything other than this reads nothing.
+    const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
+    const entryId = /^\s*-?\s*id:\s*(\S+)\s*$/m.exec(patch)?.[1]
+
+    assert.equal(entryId, CONFIG_NAMESPACE)
   })
 })
 

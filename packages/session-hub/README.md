@@ -69,8 +69,9 @@ DeepSeek Harness（DSH）的跨会话工具插件：查看、创建、管理会�
 ```
 
 - **HMR 热重载**：DSH 监听 profile 配置变化，修改 `cordis.patch.yml` 后无需重启；若宿主没有拾取到，再重启 DSH。
+- **策略字段热更新**：`tools` / `ownership` / `permission` / `filters` 四个节点是 schemastery 的 volatile 字段，DSH 设置服务因此可以把它们渲染成可编辑表单，并把修改就地提交给运行中的插件；**下一次工具调用**即使用新值，无需重载。`enabled` 是例外：它决定“注册哪些工具”，在插件挂载时确定，改动后需要重载插件才增减工具。
 - **`enabled: false` 的工具直接消失**：模型工具表里不再出现该工具，调用会得到“未知工具”，而不是运行时报错。
-- **没有 settings UI**：插件不注册任何设置页/设置工具，配置的唯一入口是 YAML 文件。
+- **配置来源仍是 profile**：设置页的修改写回同一份 profile 配置；插件没有独立于 profile 的私有配置文件。
 - **非法值回退默认，不抛异常**：字段类型或取值不合法时，该字段回退到该工具的默认值，其余字段不受影响。
 - 构建后的 `lib/` 会保留一条运行时 import `@deepseek-ai/schemastery`，由 DSH runtime resolution 提供；其它 `@deepseek-ai/*` 仍然只是类型 import。
 

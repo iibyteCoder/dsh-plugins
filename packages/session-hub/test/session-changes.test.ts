@@ -26,7 +26,7 @@ import {
   toolByName,
   type FakeExec,
 } from './helpers/fixtures.js'
-import { createSettings } from './helpers/settings.js'
+import { createSettings, fixedSettings } from './helpers/settings.js'
 
 /** One recorded `/permission` execution. */
 interface ExecuteCall {
@@ -337,7 +337,7 @@ describe('one change pipeline, two tools', () => {
     const change = { title: 'Same title', provider: 'p1', model: 'm1' }
 
     const created = await executeTool(
-      createSessionCreateTool(ctx, settings),
+      createSessionCreateTool(ctx, fixedSettings(settings)),
       { message: 'go', ...change },
       exec,
     )
@@ -345,7 +345,7 @@ describe('one change pipeline, two tools', () => {
 
     await recordOwner('new-session', 'caller')
     const updated = await executeTool(
-      toolByName(createManageTools(ctx, settings), ToolName.SessionUpdate),
+      toolByName(createManageTools(ctx, fixedSettings(settings)), ToolName.SessionUpdate),
       { session_id: 'new-session', ...change },
       exec,
     )

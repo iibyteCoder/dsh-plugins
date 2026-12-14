@@ -18,7 +18,7 @@ import {
   type ToolDefinition,
 } from '@deepseek-ai/dsh-tools'
 
-import type { ResolvedSettings, ResolvedToolPolicy } from '../config/resolve.js'
+import type { ResolvedSettings, ResolvedToolPolicy, SettingsReader } from '../config/resolve.js'
 import { renderSessionDetail, renderSessionList } from '../format/renders.js'
 import { readOwnerIndex } from '../host/owner-index.js'
 import { currentPresetOf } from '../host/permission.js'
@@ -107,8 +107,8 @@ const STATUS_FILTER_DESCRIPTION = [
 ].join(' ')
 
 /** Build the read-only session tools bound to a host context and config. */
-export function createReadTools(ctx: HostContext, settings: ResolvedSettings): ToolDefinition[] {
-  return [createSessionListTool(ctx, settings), createSessionGetTool(ctx, settings)]
+export function createReadTools(ctx: HostContext, readSettings: SettingsReader): ToolDefinition[] {
+  return [createSessionListTool(ctx, readSettings), createSessionGetTool(ctx, readSettings)]
 }
 
 /**
@@ -158,8 +158,8 @@ function sessionListParameters(policy: ResolvedToolPolicy) {
 /** The arguments `session_list` accepts, as its declared schema types them. */
 type SessionListArguments = InferArgs<ReturnType<typeof sessionListParameters>>
 
-function createSessionListTool(ctx: HostContext, settings: ResolvedSettings): ToolDefinition {
-  const policy = settings.tools[ToolName.SessionList]
+function createSessionListTool(ctx: HostContext, readSettings: SettingsReader): ToolDefinition {
+  const policy = readSettings().tools[ToolName.SessionList]
   const parameters = sessionListParameters(policy)
   const definition = defineTool({
     name: ToolName.SessionList,
@@ -167,7 +167,8 @@ function createSessionListTool(ctx: HostContext, settings: ResolvedSettings): To
     parameters,
     output: textOutput(),
     async execute(args, exec) {
-      return executeSessionList(ctx, settings, policy, args, exec)
+      const settings = readSettings()
+      return executeSessionList(ctx, settings, settings.tools[ToolName.SessionList], args, exec)
     },
   })
   return withTolerantArguments(definition, (rawArgs) => coerceArguments(parameters, rawArgs))
@@ -192,8 +193,8 @@ function sessionGetParameters(policy: ResolvedToolPolicy) {
 /** The arguments `session_get` accepts, as its declared schema types them. */
 type SessionGetArguments = InferArgs<ReturnType<typeof sessionGetParameters>>
 
-function createSessionGetTool(ctx: HostContext, settings: ResolvedSettings): ToolDefinition {
-  const policy = settings.tools[ToolName.SessionGet]
+function createSessionGetTool(ctx: HostContext, readSettings: SettingsReader): ToolDefinition {
+  const policy = readSettings().tools[ToolName.SessionGet]
   const parameters = sessionGetParameters(policy)
   const definition = defineTool({
     name: ToolName.SessionGet,
@@ -201,7 +202,8 @@ function createSessionGetTool(ctx: HostContext, settings: ResolvedSettings): Too
     parameters,
     output: textOutput(),
     async execute(args, exec) {
-      return executeSessionGet(ctx, settings, policy, args, exec)
+      const settings = readSettings()
+      return executeSessionGet(ctx, settings, settings.tools[ToolName.SessionGet], args, exec)
     },
   })
   return withTolerantArguments(definition, (rawArgs) => coerceArguments(parameters, rawArgs))

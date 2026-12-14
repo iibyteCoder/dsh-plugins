@@ -16,7 +16,7 @@ import {
   type ToolDefinition,
 } from '@deepseek-ai/dsh-tools'
 
-import type { ResolvedSettings, ResolvedToolPolicy } from '../config/resolve.js'
+import type { ResolvedSettings, ResolvedToolPolicy, SettingsReader } from '../config/resolve.js'
 import { searchSessions } from '../domain/search.js'
 import { renderSearchResults } from '../format/renders.js'
 import { integerOption } from '../shared/args.js'
@@ -63,8 +63,8 @@ function sessionSearchParameters(policy: ResolvedToolPolicy) {
 type SessionSearchArguments = InferArgs<ReturnType<typeof sessionSearchParameters>>
 
 /** Build the `session_search` tool bound to a host context and config. */
-export function createSearchTool(ctx: HostContext, settings: ResolvedSettings): ToolDefinition {
-  const policy = settings.tools[ToolName.SessionSearch]
+export function createSearchTool(ctx: HostContext, readSettings: SettingsReader): ToolDefinition {
+  const policy = readSettings().tools[ToolName.SessionSearch]
   const parameters = sessionSearchParameters(policy)
   const scoped = SCOPED_DESCRIPTIONS[policy.scope]
   const definition = defineTool({
@@ -73,7 +73,8 @@ export function createSearchTool(ctx: HostContext, settings: ResolvedSettings): 
     parameters,
     output: textOutput(),
     async execute(args, exec) {
-      return executeSessionSearch(ctx, settings, policy, args, exec)
+      const settings = readSettings()
+      return executeSessionSearch(ctx, settings, settings.tools[ToolName.SessionSearch], args, exec)
     },
   })
   return withTolerantArguments(definition, (rawArgs) => coerceArguments(parameters, rawArgs))

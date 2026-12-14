@@ -15,7 +15,7 @@ import {
   toolByName,
   type FakeExec,
 } from './helpers/fixtures.js'
-import { createSettings } from './helpers/settings.js'
+import { createSettings, fixedSettings } from './helpers/settings.js'
 
 const callerId = 'caller'
 const alphaDir = path.resolve('/fixtures/alpha')
@@ -102,7 +102,7 @@ function execWithCwd(cwd: string): FakeExec {
 }
 
 function sessionGetTool(ctx: HostContext, settings = createSettings()) {
-  return toolByName(createReadTools(ctx, settings), 'session_get')
+  return toolByName(createReadTools(ctx, fixedSettings(settings)), 'session_get')
 }
 
 async function runGet(

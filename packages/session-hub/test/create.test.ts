@@ -18,7 +18,7 @@ import {
   type FakeExecAgent,
 } from './helpers/fixtures.js'
 import { assertSupportedSchema } from './helpers/schema-guard.js'
-import { createSettings } from './helpers/settings.js'
+import { createSettings, fixedSettings } from './helpers/settings.js'
 
 const callerId = 'caller'
 const alphaDir = path.resolve('/fixtures/alpha')
@@ -200,7 +200,7 @@ async function runCreate(
   // Every valid create carries the required initial task; tests that exercise
   // the missing-message path call the tool directly.
   return executeTool(
-    createSessionCreateTool(ctx, settings),
+    createSessionCreateTool(ctx, fixedSettings(settings)),
     { message: 'build the thing', ...args },
     exec,
   )
@@ -478,11 +478,19 @@ describe('session_create', () => {
     const { ctx, calls } = createCtx()
 
     assert.equal(
-      await executeTool(createSessionCreateTool(ctx, createSettings()), {}, defaultExec),
+      await executeTool(
+        createSessionCreateTool(ctx, fixedSettings(createSettings())),
+        {},
+        defaultExec,
+      ),
       'session-hub: message is required',
     )
     assert.equal(
-      await executeTool(createSessionCreateTool(ctx, createSettings()), { message: '   ' }, defaultExec),
+      await executeTool(
+        createSessionCreateTool(ctx, fixedSettings(createSettings())),
+        { message: '   ' },
+        defaultExec,
+      ),
       'session-hub: message is required',
     )
     assert.deepEqual(calls.create, [])
@@ -555,7 +563,7 @@ describe('session_create', () => {
     const settings = createSettings({ [ToolName.SessionCreate]: { task: 'optional' } })
 
     const text = await executeTool(
-      createSessionCreateTool(ctx, settings),
+      createSessionCreateTool(ctx, fixedSettings(settings)),
       {},
       defaultExec,
     )
@@ -717,7 +725,7 @@ describe('session_create', () => {
     const { ctx, calls } = createCtx()
     const settings = createSettings({ [ToolName.SessionCreate]: { allowTitle: false } })
 
-    const tool = createSessionCreateTool(ctx, settings)
+    const tool = createSessionCreateTool(ctx, fixedSettings(settings))
     assert.equal('title' in propertiesOf(tool), false)
 
     const text = await runCreate({ title: 'ignored' }, ctx, defaultExec, settings)
@@ -730,7 +738,7 @@ describe('session_create', () => {
     const { ctx, calls } = createCtx()
     const settings = createSettings({ [ToolName.SessionCreate]: { allowModel: false } })
 
-    const parameters = propertiesOf(createSessionCreateTool(ctx, settings))
+    const parameters = propertiesOf(createSessionCreateTool(ctx, fixedSettings(settings)))
     assert.equal('model' in parameters, false)
     assert.equal('provider' in parameters, false)
     assert.equal('reasoning_effort' in parameters, false)
@@ -867,7 +875,7 @@ describe('session_create', () => {
   })
 
   test('session_create schema stays within the supported keyword subset', () => {
-    const tool = createSessionCreateTool(createCtx().ctx, createSettings())
+    const tool = createSessionCreateTool(createCtx().ctx, fixedSettings(createSettings()))
 
     assertSupportedSchema(tool.parameters, 'session_create.parameters')
     assertSupportedSchema(tool.output.schema, 'session_create.output.schema')
@@ -878,7 +886,9 @@ describe('session_create', () => {
   })
 
   test('session_create requires a message and no longer takes initial_message', () => {
-    const parameters = parametersOf(createSessionCreateTool(createCtx().ctx, createSettings()))
+    const parameters = parametersOf(
+      createSessionCreateTool(createCtx().ctx, fixedSettings(createSettings())),
+    )
 
     assert.deepEqual(parameters.required, ['message'])
     assert.equal(parameters.properties.message?.type, 'string')

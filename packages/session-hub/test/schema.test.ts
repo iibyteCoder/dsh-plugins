@@ -12,7 +12,7 @@ import { createSendTools } from '../src/tools/send.js'
 import type { HostContext } from '../src/shared/types.js'
 import { serviceContext, toolByName as findTool } from './helpers/fixtures.js'
 import { assertSupportedSchema, isPlainObject } from './helpers/schema-guard.js'
-import { createSettings } from './helpers/settings.js'
+import { createSettings, fixedSettings } from './helpers/settings.js'
 
 const ctx: HostContext = serviceContext({})
 
@@ -49,12 +49,13 @@ const VARIANTS: readonly (readonly [string, ResolvedSettings])[] = [
 ]
 
 function buildTools(settings: ResolvedSettings): ToolDefinition[] {
+  const readSettings = fixedSettings(settings)
   return [
-    ...createReadTools(ctx, settings),
-    createSessionCreateTool(ctx, settings),
-    ...createManageTools(ctx, settings),
-    ...createSendTools(ctx, settings),
-    createSearchTool(ctx, settings),
+    ...createReadTools(ctx, readSettings),
+    createSessionCreateTool(ctx, readSettings),
+    ...createManageTools(ctx, readSettings),
+    ...createSendTools(ctx, readSettings),
+    createSearchTool(ctx, readSettings),
   ]
 }
 

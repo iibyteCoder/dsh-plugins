@@ -24,7 +24,7 @@ import {
   serviceContext,
   type FakeExec,
 } from './helpers/fixtures.js'
-import { createSettings } from './helpers/settings.js'
+import { createSettings, fixedSettings } from './helpers/settings.js'
 
 const callerId = 'caller'
 const alphaDir = path.resolve('/fixtures/alpha')
@@ -124,7 +124,7 @@ function execWithCwd(cwd: string): FakeExec {
 }
 
 function searchTool(ctx: HostContext, settings = createSettings()): ToolDefinition {
-  return createSearchTool(ctx, settings)
+  return createSearchTool(ctx, fixedSettings(settings))
 }
 
 async function runSearch(
@@ -392,7 +392,7 @@ describe('session_search', () => {
     ]
 
     assert.deepEqual(
-      createTools(createHarness().ctx, createSettings()).map((tool) => tool.name),
+      createTools(createHarness().ctx, fixedSettings(createSettings())).map((tool) => tool.name),
       expected,
     )
   })

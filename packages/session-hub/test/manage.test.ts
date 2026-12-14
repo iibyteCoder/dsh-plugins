@@ -16,7 +16,7 @@ import {
   type FakeExec,
 } from './helpers/fixtures.js'
 import { assertSupportedSchema } from './helpers/schema-guard.js'
-import { createSettings } from './helpers/settings.js'
+import { createSettings, fixedSettings } from './helpers/settings.js'
 
 const callerId = 'caller'
 
@@ -222,7 +222,7 @@ function toolByName(
   name: string,
   policy: Readonly<Record<string, unknown>> = OWNED_POLICY,
 ) {
-  return findTool(createManageTools(ctx, createSettings({ [name]: policy })), name)
+  return findTool(createManageTools(ctx, fixedSettings(createSettings({ [name]: policy }))), name)
 }
 
 function run(
@@ -1042,7 +1042,7 @@ describe('session_update / close / open', () => {
     ]
 
     for (const settings of variants) {
-      for (const tool of createManageTools(ctx, settings)) {
+      for (const tool of createManageTools(ctx, fixedSettings(settings))) {
         const label = tool.name
         assertSupportedSchema(tool.parameters, `${label}.parameters`)
         assertSupportedSchema(tool.output.schema, `${label}.output.schema`)

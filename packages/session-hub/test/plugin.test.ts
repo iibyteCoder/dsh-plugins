@@ -4,7 +4,7 @@ import { describe, test } from 'node:test'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 
-import { apply, Config, inject, name } from '../src/index.js'
+import { apply, Config, CONFIG_NAMESPACE, inject, name } from '../src/index.js'
 
 /** Mount the plugin on a minimal registrar and return what was registered. */
 function register(config?: unknown): ToolDefinition[] {
@@ -50,19 +50,23 @@ describe('plugin entry', () => {
     assert.deepEqual(inject, ['tools'])
   })
 
+  test('exports the settings namespace the client page keys its form by', () => {
+    assert.equal(CONFIG_NAMESPACE, 'tool-session-hub')
+  })
+
   test('exports the schemastery config schema', () => {
     assert.equal(typeof Config, 'function')
-    assert.deepEqual(Config({}), {
-      tools: {},
-      ownership: { record: true },
-      permission: { inherit: true, defaultPreset: '' },
-      filters: {
-        allowWorkspaces: [],
-        denyWorkspaces: [],
-        allowSessions: [],
-        denySessions: [],
-      },
+
+    const config = Config({})
+    assert.deepEqual(config.ownership.get(), { record: true })
+    assert.deepEqual(config.permission.get(), { inherit: true, defaultPreset: '' })
+    assert.deepEqual(config.filters.get(), {
+      allowWorkspaces: [],
+      denyWorkspaces: [],
+      allowSessions: [],
+      denySessions: [],
     })
+    assert.equal(Object.keys(config.tools.get()).length, ALL_TOOLS.length)
   })
 
   test('apply tolerates a context without tools', () => {

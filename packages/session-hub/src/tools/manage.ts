@@ -18,7 +18,7 @@ import {
   type ToolDefinition,
 } from '@deepseek-ai/dsh-tools'
 
-import type { ResolvedSettings, ResolvedToolPolicy } from '../config/resolve.js'
+import type { ResolvedToolPolicy, SettingsReader } from '../config/resolve.js'
 import { authorizeTarget } from '../domain/authorization.js'
 import { hasModelRequest, resolveModelSelection } from '../domain/model-selection.js'
 import { unknownPresetMessage } from '../domain/permission.js'
@@ -106,15 +106,16 @@ type SessionTargetParameterMap = {
 type SessionTargetArguments = InferArgs<SessionTargetParameterMap>
 
 /** Build the mutating session tools bound to a host context and config. */
-export function createManageTools(ctx: HostContext, settings: ResolvedSettings): ToolDefinition[] {
+export function createManageTools(ctx: HostContext, readSettings: SettingsReader): ToolDefinition[] {
   return [
-    createSessionUpdateTool(ctx, settings.tools[ToolName.SessionUpdate]),
-    createSessionCloseTool(ctx, settings.tools[ToolName.SessionClose]),
-    createSessionOpenTool(ctx, settings.tools[ToolName.SessionOpen]),
+    createSessionUpdateTool(ctx, readSettings),
+    createSessionCloseTool(ctx, readSettings),
+    createSessionOpenTool(ctx, readSettings),
   ]
 }
 
-function createSessionUpdateTool(ctx: HostContext, policy: ResolvedToolPolicy): ToolDefinition {
+function createSessionUpdateTool(ctx: HostContext, readSettings: SettingsReader): ToolDefinition {
+  const policy = readSettings().tools[ToolName.SessionUpdate]
   const parameters = sessionUpdateParameters(policy)
   const definition = defineTool({
     name: ToolName.SessionUpdate,
@@ -122,7 +123,7 @@ function createSessionUpdateTool(ctx: HostContext, policy: ResolvedToolPolicy): 
     parameters,
     output: textOutput(),
     async execute(args, exec) {
-      return executeSessionUpdate(ctx, args, exec, policy)
+      return executeSessionUpdate(ctx, args, exec, readSettings().tools[ToolName.SessionUpdate])
     },
   })
   return withTolerantArguments(definition, (rawArgs) => readUpdateArguments(parameters, rawArgs))
@@ -194,7 +195,8 @@ function rawWorkspaceArgument(rawArgs: unknown): string | undefined {
   return typeof value === 'string' ? value.trim() : undefined
 }
 
-function createSessionCloseTool(ctx: HostContext, policy: ResolvedToolPolicy): ToolDefinition {
+function createSessionCloseTool(ctx: HostContext, readSettings: SettingsReader): ToolDefinition {
+  const policy = readSettings().tools[ToolName.SessionClose]
   const parameters = sessionTargetParameters(policy, 'close', 'Session id to close.')
   const definition = defineTool({
     name: ToolName.SessionClose,
@@ -202,13 +204,14 @@ function createSessionCloseTool(ctx: HostContext, policy: ResolvedToolPolicy): T
     parameters,
     output: textOutput(),
     async execute(args, exec) {
-      return executeSessionClose(ctx, args, exec, policy)
+      return executeSessionClose(ctx, args, exec, readSettings().tools[ToolName.SessionClose])
     },
   })
   return withTolerantArguments(definition, (rawArgs) => coerceArguments(parameters, rawArgs))
 }
 
-function createSessionOpenTool(ctx: HostContext, policy: ResolvedToolPolicy): ToolDefinition {
+function createSessionOpenTool(ctx: HostContext, readSettings: SettingsReader): ToolDefinition {
+  const policy = readSettings().tools[ToolName.SessionOpen]
   const parameters = sessionTargetParameters(
     policy,
     'open',
@@ -220,7 +223,7 @@ function createSessionOpenTool(ctx: HostContext, policy: ResolvedToolPolicy): To
     parameters,
     output: textOutput(),
     async execute(args, exec) {
-      return executeSessionOpen(ctx, args, exec, policy)
+      return executeSessionOpen(ctx, args, exec, readSettings().tools[ToolName.SessionOpen])
     },
   })
   return withTolerantArguments(definition, (rawArgs) => coerceArguments(parameters, rawArgs))

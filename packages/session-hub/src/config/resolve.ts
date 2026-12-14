@@ -17,8 +17,14 @@
  * schema validation. Numeric fields get a second check against the tool's own
  * operational bounds (for example, `session_search` can only return up to 50
  * hits even though the generic `limit` schema allows 200).
+ *
+ * Resolution is a pure conversion: it reads the config's current values once
+ * (through `config/live.ts`, so a volatile node is read through its reference)
+ * and never keeps them. Whether a settings edit applies therefore depends only
+ * on how often the caller resolves — `index.ts` resolves once per tool
+ * execution, which is what makes the config hot.
  */
-import { ToolName } from '../shared/enums.js'
+import { TOOL_NAMES, ToolName } from '../shared/enums.js'
 import {
   MAX_LIST_LIMIT,
   MAX_RECENT_MESSAGES,
@@ -28,11 +34,11 @@ import {
   MIN_RECENT_MESSAGES,
   MIN_REPLY_MAX_CHARS,
   MIN_TIMEOUT_MS,
-  SEARCH_DEFAULT_LIMIT,
   SEARCH_MAX_LIMIT,
   SEARCH_MIN_LIMIT,
 } from '../shared/limits.js'
-import { Config, ToolPolicy } from './schema.js'
+import { readConfig, type ConfigReadings } from './live.js'
+import { Config, TOOL_POLICY_DEFAULTS, ToolPolicy } from './schema.js'
 
 /** The validated shape of one tool policy (schema output type). */
 export type ToolPolicyValues = ReturnType<typeof ToolPolicy>
@@ -86,7 +92,7 @@ export interface ResolvedFilters {
   readonly denySessions: readonly string[]
 }
 
-/** Everything the tool layer needs, resolved once at `apply` time. */
+/** Everything the tool layer needs, resolved once per read. */
 export interface ResolvedSettings {
   readonly tools: Readonly<Record<ToolName, ResolvedToolPolicy>>
   readonly ownership: ResolvedOwnership
@@ -94,35 +100,28 @@ export interface ResolvedSettings {
   readonly filters: ResolvedFilters
 }
 
-/** All tool names in the registration order used by the registry. */
-const TOOL_NAMES: readonly ToolName[] = Object.values(ToolName)
+/**
+ * Reads the settings as they are *now*.
+ *
+ * The tool layer takes this reader instead of one resolved value: a tool needs a
+ * fixed snapshot only to describe itself (its model-facing parameter schema is
+ * decided once, when it is registered), while every policy decision it makes at
+ * run time must reflect the configuration current at that moment.
+ */
+export type SettingsReader = () => ResolvedSettings
 
 /** Baseline policy: the schema defaults, shared by every tool. */
 const BASE_TOOL_POLICY: ToolPolicyValues = ToolPolicy({})
 
 /**
- * Per-tool deviations from the schema defaults.
- *
- * Only the two real differences are listed; every other field equals the
- * schema default. Keeping the table explicit makes the historical behaviour
- * reviewable in one place.
+ * Build one tool's default policy from the baseline plus the deviation the
+ * schema declares as that tool's default.
  */
-const TOOL_OVERRIDES: Readonly<Record<ToolName, Partial<ResolvedToolPolicy>>> = {
-  [ToolName.SessionList]: {},
-  [ToolName.SessionGet]: {},
-  [ToolName.SessionSearch]: { limit: SEARCH_DEFAULT_LIMIT },
-  [ToolName.SessionCreate]: {},
-  [ToolName.SessionUpdate]: { allowSelf: true },
-  [ToolName.SessionClose]: {},
-  [ToolName.SessionOpen]: {},
-  [ToolName.SessionSend]: {},
-  [ToolName.SessionWake]: {},
-  [ToolName.SessionWait]: {},
-}
-
-/** Build one tool's default policy from the baseline plus its overrides. */
 function defaultPolicy(name: ToolName): ResolvedToolPolicy {
-  return Object.freeze({ ...BASE_TOOL_POLICY, ...TOOL_OVERRIDES[name] }) as ResolvedToolPolicy
+  return Object.freeze({
+    ...BASE_TOOL_POLICY,
+    ...TOOL_POLICY_DEFAULTS[name],
+  }) as ResolvedToolPolicy
 }
 
 /** The default policy of every tool, in registration order. */
@@ -185,12 +184,18 @@ const NUMERIC_BOUNDS: Readonly<Record<ToolName, NumericBounds>> = {
 /**
  * Resolve the plugin config.
  *
- * Invalid values were already dropped from the (cloned) input by schemastery's
- * `autofix`, so this function only has to overlay the surviving keys on the
- * per-tool defaults and re-check the numeric bounds.
+ * The config may be the host's validated output — the four policy nodes are
+ * then live references, read here through `.get()` — or a plain object, which
+ * is what the tests pass. Either way the current values are read first and every
+ * returned setting is a plain, frozen value: the caller may keep the result for
+ * as long as one operation lasts, but must resolve again to see a later config.
+ *
+ * Validation happens only for a plain config (see {@link parseConfig}), so the
+ * work here is limited to overlaying the surviving keys on the per-tool defaults
+ * and re-checking the numeric bounds.
  */
 export function resolveSettings(config?: unknown): ResolvedSettings {
-  const parsed = parseConfig(config)
+  const parsed = parseConfig(readConfig(config))
   const policies = {} as Record<ToolName, ResolvedToolPolicy>
 
   for (const name of TOOL_NAMES) {
@@ -235,7 +240,7 @@ export function resolveSettings(config?: unknown): ResolvedSettings {
   })
 }
 
-/** Shapes read from the sanitized clone after `Config` validation. */
+/** One node's values, narrowed to the record the resolver reads. */
 interface ParsedConfig {
   readonly tools: Record<string, unknown>
   readonly ownership: Record<string, unknown>
@@ -244,15 +249,35 @@ interface ParsedConfig {
 }
 
 /**
- * Validate a deep clone of the config and keep the sanitized tool objects.
+ * Obtain validated values for the four nodes.
  *
- * The clone is required because `autofix` deletes invalid keys from the object
- * it validates; mutating the host's config object would be a surprising side
- * effect of merely mounting the plugin.
+ * A host-validated config needs no work here: it *is* the schema's output, the
+ * loader validated the candidate before committing it, and the snapshots are
+ * frozen — re-validating it on every tool call would spend a millisecond to
+ * arrive back at the same values. Only a plain config (a test, or a direct
+ * caller) is validated here, because nothing else did.
+ *
+ * Validation runs on a deep clone either way: `autofix` deletes invalid keys
+ * from the object it validates, and mutating the caller's object — or the
+ * snapshot behind a live reference, which every reader shares — would be a
+ * surprising side effect of resolving a config.
  */
-function parseConfig(config: unknown): ParsedConfig {
-  const source = cloneValue(config)
-  const record = isPlainRecord(source) ? source : {}
+function parseConfig(readings: ConfigReadings): ParsedConfig {
+  if (readings.hostValidated) {
+    return {
+      tools: isPlainRecord(readings.tools) ? readings.tools : {},
+      ownership: isPlainRecord(readings.ownership) ? readings.ownership : {},
+      permission: isPlainRecord(readings.permission) ? readings.permission : {},
+      filters: isPlainRecord(readings.filters) ? readings.filters : {},
+    }
+  }
+
+  const record: Record<string, unknown> = {
+    tools: cloneValue(readings.tools),
+    ownership: cloneValue(readings.ownership),
+    permission: cloneValue(readings.permission),
+    filters: cloneValue(readings.filters),
+  }
   try {
     Config(record, { autofix: true })
   } catch {

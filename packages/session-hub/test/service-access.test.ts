@@ -31,7 +31,7 @@ import {
   toolByName,
   type FakeExec,
 } from './helpers/fixtures.js'
-import { createSettings } from './helpers/settings.js'
+import { createSettings, fixedSettings } from './helpers/settings.js'
 
 const callerId = 'caller'
 const rootDir = path.resolve('/fixtures/hub')
@@ -268,7 +268,14 @@ describe('host service access', () => {
     const { ctx } = createHostContext(services)
 
     const text = assertNoInjectFailure(
-      await executeTool(toolByName(createReadTools(ctx as unknown as HostContext, createSettings()), 'session_list'), {}, exec),
+      await executeTool(
+        toolByName(
+          createReadTools(ctx as unknown as HostContext, fixedSettings(createSettings())),
+          'session_list',
+        ),
+        {},
+        exec,
+      ),
     )
 
     assert.match(
@@ -285,7 +292,7 @@ describe('host service access', () => {
 
     const text = assertNoInjectFailure(
       await executeTool(
-        toolByName(createReadTools(ctx as unknown as HostContext, createSettings()), 'session_get'),
+        toolByName(createReadTools(ctx as unknown as HostContext, fixedSettings(createSettings())), 'session_get'),
         { session_id: 's1' },
         exec,
       ),
@@ -303,7 +310,7 @@ describe('host service access', () => {
 
     const text = assertNoInjectFailure(
       await executeTool(
-        createSearchTool(ctx as unknown as HostContext, createSettings()),
+        createSearchTool(ctx as unknown as HostContext, fixedSettings(createSettings())),
         { query: 'needle' },
         exec,
       ),
@@ -320,7 +327,7 @@ describe('host service access', () => {
 
     const text = assertNoInjectFailure(
       await executeTool(
-        createSessionCreateTool(ctx as unknown as HostContext, createSettings()),
+        createSessionCreateTool(ctx as unknown as HostContext, fixedSettings(createSettings())),
         { workspace: 'Workspace One', message: 'build it' },
         exec,
       ),
@@ -345,7 +352,7 @@ describe('host service access', () => {
 
     const text = assertNoInjectFailure(
       await executeTool(
-        toolByName(createManageTools(ctx as unknown as HostContext, createSettings()), 'session_close'),
+        toolByName(createManageTools(ctx as unknown as HostContext, fixedSettings(createSettings())), 'session_close'),
         { session_id: 'target' },
         exec,
       ),
@@ -362,7 +369,7 @@ describe('host service access', () => {
 
     const text = assertNoInjectFailure(
       await executeTool(
-        toolByName(createSendTools(ctx as unknown as HostContext, createSettings()), 'session_send'),
+        toolByName(createSendTools(ctx as unknown as HostContext, fixedSettings(createSettings())), 'session_send'),
         { session_id: 'target', message: 'hello there' },
         exec,
       ),
@@ -387,7 +394,7 @@ describe('host service access', () => {
 
     const text = assertNoInjectFailure(
       await executeTool(
-        toolByName(createSendTools(ctx as unknown as HostContext, createSettings()), 'session_wake'),
+        toolByName(createSendTools(ctx as unknown as HostContext, fixedSettings(createSettings())), 'session_wake'),
         { session_id: 'target', message: 'hurry' },
         exec,
       ),
@@ -411,7 +418,7 @@ describe('host service access', () => {
 
     const text = assertNoInjectFailure(
       await executeTool(
-        toolByName(createSendTools(ctx as unknown as HostContext, createSettings()), 'session_wait'),
+        toolByName(createSendTools(ctx as unknown as HostContext, fixedSettings(createSettings())), 'session_wait'),
         { session_id: 'target', timeout_ms: 1000 },
         exec,
       ),

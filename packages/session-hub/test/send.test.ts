@@ -18,7 +18,7 @@ import {
   type FakeExec,
 } from './helpers/fixtures.js'
 import { assertSupportedSchema } from './helpers/schema-guard.js'
-import { createSettings } from './helpers/settings.js'
+import { createSettings, fixedSettings } from './helpers/settings.js'
 
 const callerId = 'caller'
 const defaultExec: FakeExec = { agent: { id: callerId } }
@@ -112,7 +112,10 @@ function toolByName(
   toolName: string,
   policy: Readonly<Record<string, unknown>> = PERMISSIVE_POLICY,
 ): ToolDefinition {
-  return findTool(createSendTools(ctx, createSettings({ [toolName]: policy })), toolName)
+  return findTool(
+    createSendTools(ctx, fixedSettings(createSettings({ [toolName]: policy }))),
+    toolName,
+  )
 }
 
 function runSend(
@@ -996,7 +999,7 @@ describe('session_send / session_wake / session_wait', () => {
     ]
 
     for (const settings of variants) {
-      for (const tool of createSendTools(ctx, settings)) {
+      for (const tool of createSendTools(ctx, fixedSettings(settings))) {
         const label = tool.name
         assertSupportedSchema(tool.parameters, `${label}.parameters`)
         assertSupportedSchema(tool.output.schema, `${label}.output.schema`)

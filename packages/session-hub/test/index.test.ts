@@ -6,6 +6,7 @@
  * The `.js` specifiers are the NodeNext spelling of the sibling `.ts` files.
  */
 import './config.test.js'
+import './live-config.test.js'
 import './format.test.js'
 import './owner-index.test.js'
 import './patch.test.js'

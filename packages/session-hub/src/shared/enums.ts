@@ -36,6 +36,16 @@ export enum ToolName {
 }
 
 /**
+ * Every tool name, in the order the plugin documents and resolves them.
+ *
+ * The config schema derives its per-tool keys from this list and the resolver
+ * derives its per-tool policy table from it, so a tool cannot be resolvable
+ * without also being configurable; `Object.values(ToolName)` keeps both in step
+ * with the enum itself instead of restating the spellings a third time.
+ */
+export const TOOL_NAMES: readonly ToolName[] = Object.values(ToolName)
+
+/**
  * Stable error codes rendered as `session-hub: <CODE>: <detail>`.
  *
  * Only failures that already carried a machine-readable code before the

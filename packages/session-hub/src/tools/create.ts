@@ -16,7 +16,7 @@ import {
   type ToolDefinition,
 } from '@deepseek-ai/dsh-tools'
 
-import type { ResolvedSettings, ResolvedToolPolicy, WorkspacePolicy } from '../config/resolve.js'
+import type { ResolvedSettings, ResolvedToolPolicy, SettingsReader, WorkspacePolicy } from '../config/resolve.js'
 import { isCwdAllowed, matchesAllowList } from '../domain/visibility.js'
 import { resolveModelSelection } from '../domain/model-selection.js'
 import { resolvePermissionSource, unknownPresetMessage } from '../domain/permission.js'
@@ -123,9 +123,9 @@ interface ModelParameterSet {
 /** Build the `session_create` tool bound to a host context and config. */
 export function createSessionCreateTool(
   ctx: HostContext,
-  settings: ResolvedSettings,
+  readSettings: SettingsReader,
 ): ToolDefinition {
-  const policy = settings.tools[ToolName.SessionCreate]
+  const policy = readSettings().tools[ToolName.SessionCreate]
   const parameters = sessionCreateParameters(policy)
   const description =
     policy.task === 'optional'
@@ -137,7 +137,8 @@ export function createSessionCreateTool(
     parameters,
     output: textOutput(),
     async execute(args, exec) {
-      return executeSessionCreate(ctx, settings, policy, args, exec)
+      const settings = readSettings()
+      return executeSessionCreate(ctx, settings, settings.tools[ToolName.SessionCreate], args, exec)
     },
   })
   return withTolerantArguments(definition, (rawArgs) => coerceArguments(parameters, rawArgs))

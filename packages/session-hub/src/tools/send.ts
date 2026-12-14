@@ -13,7 +13,7 @@
  */
 import { defineTool, type InferArgs, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 
-import type { ResolvedSettings, ResolvedToolPolicy } from '../config/resolve.js'
+import type { ResolvedToolPolicy, SettingsReader } from '../config/resolve.js'
 import { authorizeTarget } from '../domain/authorization.js'
 import { clampTimeout, deliver, waitForIdle, wake } from '../domain/messaging.js'
 import { renderWait } from '../format/renders.js'
@@ -59,15 +59,16 @@ const SELF_TARGET_DESCRIPTION = 'Sending to itself is refused.'
 const ARCHIVED_DESCRIPTION = 'An archived target must be restored with session_open first.'
 
 /** Build the messaging session tools bound to a host context and config. */
-export function createSendTools(ctx: HostContext, settings: ResolvedSettings): ToolDefinition[] {
+export function createSendTools(ctx: HostContext, readSettings: SettingsReader): ToolDefinition[] {
   return [
-    createSessionSendTool(ctx, settings.tools[ToolName.SessionSend]),
-    createSessionWakeTool(ctx, settings.tools[ToolName.SessionWake]),
-    createSessionWaitTool(ctx, settings.tools[ToolName.SessionWait]),
+    createSessionSendTool(ctx, readSettings),
+    createSessionWakeTool(ctx, readSettings),
+    createSessionWaitTool(ctx, readSettings),
   ]
 }
 
-function createSessionSendTool(ctx: HostContext, policy: ResolvedToolPolicy): ToolDefinition {
+function createSessionSendTool(ctx: HostContext, readSettings: SettingsReader): ToolDefinition {
+  const policy = readSettings().tools[ToolName.SessionSend]
   const parameters = messageParameters(policy, 'send to')
   const definition = defineTool({
     name: ToolName.SessionSend,
@@ -75,13 +76,14 @@ function createSessionSendTool(ctx: HostContext, policy: ResolvedToolPolicy): To
     parameters,
     output: textOutput(),
     async execute(args, exec) {
-      return executeSessionSend(ctx, args, exec, policy)
+      return executeSessionSend(ctx, args, exec, readSettings().tools[ToolName.SessionSend])
     },
   })
   return withTolerantArguments(definition, (rawArgs) => coerceArguments(parameters, rawArgs))
 }
 
-function createSessionWakeTool(ctx: HostContext, policy: ResolvedToolPolicy): ToolDefinition {
+function createSessionWakeTool(ctx: HostContext, readSettings: SettingsReader): ToolDefinition {
+  const policy = readSettings().tools[ToolName.SessionWake]
   const parameters = messageParameters(policy, 'wake')
   const definition = defineTool({
     name: ToolName.SessionWake,
@@ -89,7 +91,7 @@ function createSessionWakeTool(ctx: HostContext, policy: ResolvedToolPolicy): To
     parameters,
     output: textOutput(),
     async execute(args, exec) {
-      return executeSessionWake(ctx, args, exec, policy)
+      return executeSessionWake(ctx, args, exec, readSettings().tools[ToolName.SessionWake])
     },
   })
   return withTolerantArguments(definition, (rawArgs) => coerceArguments(parameters, rawArgs))
@@ -180,7 +182,8 @@ function sessionWaitParameters(policy: ResolvedToolPolicy): SessionWaitParameter
   return { ...parameters, confirm: { type: 'boolean', description: waitConfirmDescription(policy) } }
 }
 
-function createSessionWaitTool(ctx: HostContext, policy: ResolvedToolPolicy): ToolDefinition {
+function createSessionWaitTool(ctx: HostContext, readSettings: SettingsReader): ToolDefinition {
+  const policy = readSettings().tools[ToolName.SessionWait]
   const parameters = sessionWaitParameters(policy)
   const definition = defineTool({
     name: ToolName.SessionWait,
@@ -188,7 +191,7 @@ function createSessionWaitTool(ctx: HostContext, policy: ResolvedToolPolicy): To
     parameters,
     output: textOutput(),
     async execute(args, exec) {
-      return executeSessionWait(ctx, args, exec, policy)
+      return executeSessionWait(ctx, args, exec, readSettings().tools[ToolName.SessionWait])
     },
   })
   return withTolerantArguments(definition, (rawArgs) => coerceArguments(parameters, rawArgs))
