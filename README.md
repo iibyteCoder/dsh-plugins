@@ -19,14 +19,14 @@ dsh-plugins/
 │   └── session-hub/             # 跨会话工具插件（dsh-session-hub）
 │       ├── src/                 # TypeScript 源码（唯一事实来源）
 │       ├── lib/                 # tsc 构建产物（gitignore；安装前必须构建）
-│       ├── test/                # tsx --test 测试（182 个，聚合入口 test/index.test.ts）
+│       ├── test/                # tsx --test 测试（491 个，聚合入口 test/index.test.ts）
 │       ├── cordis.patch.yml     # 向 profile 插入 tool-session-hub 的挂载补丁
 │       ├── tsconfig.json        # 类型检查配置（noEmit，覆盖 src + test）
 │       ├── tsconfig.build.json  # 构建配置：src/ → lib/
 │       ├── package.json
 │       └── README.md            # 插件详细文档
 ├── scripts/
-│   └── check-host-contracts.mjs # 宿主契约漂移检查（只读比对 app.asar 里的宿主源码）
+│   └── check-host-contracts.mjs # 宿主契约漂移 + 依赖版本对齐检查（只读比对 app.asar）
 ├── package.json                 # 根脚本：build / check / check:contracts / test
 ├── pnpm-workspace.yaml
 ├── LICENSE
@@ -45,7 +45,7 @@ dsh-plugins/
 pnpm install   # 安装 workspace 依赖（TypeScript、tsx、宿主类型包）
 pnpm check     # tsc --noEmit，检查 src 与 test 的类型
 pnpm build     # tsc -p tsconfig.build.json，产出 packages/session-hub/lib
-pnpm test      # tsx --test，运行全部 182 个测试
+pnpm test      # tsx --test，运行全部 491 个测试
 ```
 
 根脚本通过 `pnpm -r --if-present` 递归执行各包的同名脚本，也可以在单个包目录内执行。测试使用伪造的宿主 context，不依赖真实 DSH 进程。
@@ -56,7 +56,12 @@ CI 在 `ubuntu-latest` 上使用 Node 20 与 22，依次执行 `pnpm install --f
 
 `packages/session-hub` 不 import 宿主运行时包，只在 [`src/host/contracts.ts`](./packages/session-hub/src/host/contracts.ts) 里手写声明「我只用到哪些宿主方法」。`tsc` 只能保证插件内部自洽，测试又全部跑在伪造的 `ctx` 上，**两者都发现不了宿主签名漂移**。
 
-`scripts/check-host-contracts.mjs` 直接读取本机安装的 `app.asar`（宿主把每个包的 `src/*.ts` 也一起打包了），把契约里声明的方法和字段逐条与真实源码比对。
+`scripts/check-host-contracts.mjs` 直接读取本机安装的 `app.asar`（宿主把每个包的 `src/*.ts` 和 `package.json` 也一起打包了），分两组检查：
+
+1. **契约面（31 条）**：把 `contracts.ts` 声明的方法和字段逐条与真实源码比对——方法存在性、参数个数、同步/异步，以及投影字段名与取值集合。
+2. **依赖版本对齐（6 条）**：把 `packages/session-hub/package.json` 的 `devDependencies` 里每个 `@deepseek-ai/*` 与宿主实际发布的版本比对。`tsc` 只认 `devDependencies` 里的声明文件，插件运行时用的却是宿主里的包，两者不一致时类型系统看不到任何差异——本次升级就发生过宿主已经是 `0.3.0-rc.1`，插件还锁着 `0.2.2`。
+
+两组检查**分开计数、分开汇总**，任何一组都不会影响另一组的条数。
 
 **什么时候跑**：每次升级 DSH 之后、每次发布插件之前。
 
@@ -67,14 +72,16 @@ pnpm check:contracts --asar <path>  # 非默认安装路径；也可以设 DSH_A
 
 **输出怎么读**：
 
-- 表格逐条给出 契约方法 / 期望签名 / 宿主签名 / 结果 / 宿主源码位置。
-- `BREAKING`：方法不存在或参数个数不匹配——**必须修**，否则下次真实调用就会失败。
-- `DRIFT`：字段名、同步/异步语义或取值集合变了——**需要确认**，先对照宿主源码再决定改契约还是改调用点。
-- 退出码：全部 `OK` 为 0；出现 `BREAKING`/`DRIFT` 为 1；读不到宿主安装（路径错误、asar 损坏）为 2。
+- 前两张表逐条给出 契约方法 / 期望签名 / 宿主签名 / 结果 / 宿主源码位置，以及每个字段检查的结果。
+- `Dependency alignment` 表给出每个开发依赖的声明版本、宿主实际版本、结果和原因。
+- `BREAKING`：方法不存在、参数个数不匹配，依赖了宿主不提供的包，或 devDependency 与宿主不在同一个 major/minor——**必须修**，否则下次真实调用（或类型检查）就会出错。
+- `DRIFT`：字段名、同步/异步语义或取值集合变了，或 devDependency 与宿主同 minor 但 patch/预发布号不同——**需要确认**，先对照宿主源码再决定改契约、改调用点还是同步版本。
+- 汇总行分开统计：`Summary:` 是契约面，`Dependency summary:` 是版本对齐。
+- 退出码：没有 `BREAKING` 为 0（只有 `DRIFT` 也是 0——DRIFT 需要人工确认，但不阻断构建）；出现 `BREAKING` 为 1；读不到宿主安装（路径错误、asar 损坏）为 2。
 
-附加选项：`--json` 输出机器可读结果；`--dump <dir>` 把提取到的宿主源码另存一份，便于人工复核。
+附加选项：`--json` 输出机器可读结果（契约面在 `checks` / `summary`，版本组在 `dependencyAlignment.checks` / `.summary`）；`--dump <dir>` 把提取到的宿主源码另存一份，便于人工复核。
 
-**为什么需要它**：手写契约 + 假 ctx 测试是一个自证循环。S31 的人工核查就发现 5 处不一致，其中 `modelSelection` 投影的线上字段是 `next`，契约却按内部 state 名读 `pending`——线上恒为 `undefined`，会话列表和详情里静默显示 `-`，既不抛错也不被任何测试覆盖。这类错误只能对着宿主真实源码发现。
+**为什么需要它**：手写契约 + 假 ctx 测试是一个自证循环。S31 的人工核查就发现 5 处不一致，其中 `modelSelection` 投影的线上字段是 `next`，契约却按内部 state 名读 `pending`——线上恒为 `undefined`，会话列表和详情里静默显示 `-`，既不抛错也不被任何测试覆盖。这类错误只能对着宿主真实源码发现；同样，`devDependencies` 落后于宿主时 `tsc` 依然全绿，只有把两边的版本摆在一起才看得出来。
 
 ## 安装
 
@@ -83,12 +90,12 @@ pnpm check:contracts --asar <path>  # 非默认安装路径；也可以设 DSH_A
 pnpm build
 
 # 2. 以 link 方式加入指定 profile
-dsh plugin --profile <name> add link:D:\myprojects\projects\dsh-plugins\packages\session-hub
+dsh plugin --profile <name> add link:D:\myprojects\code\dsh-plugins\packages\session-hub
 
 # 3. 重启 DSH 使插件生效
 ```
 
-- 安装后目标 profile 的 `cordis.patch.yml` 中会出现 `tool-session-hub` 行；权限模式通过该行的 `config.permissionMode` 配置，见 [session-hub 文档](./packages/session-hub/README.md#权限模式)。
+- 安装后目标 profile 的 `cordis.patch.yml` 中会出现 `tool-session-hub` 行；权限与行为策略写在该行的 `config` 下：`tools` 按 10 个工具分别配置（`enabled` / `scope` / `targets` / `confirm` / …），另有 `ownership` / `permission` / `filters` 三个顶层节点，见 [session-hub 文档的「配置」](./packages/session-hub/README.md#配置)。
 - 插件包不声明 `dependencies` / `peerDependencies`，宿主包由 DSH 的 runtime resolution 在运行时提供。
 - 更新代码后需要重新 `pnpm build` 并重启 DSH。
 
@@ -104,8 +111,8 @@ dsh plugin --profile <name> add link:D:\myprojects\projects\dsh-plugins\packages
 | --- | --- |
 | `session_list` | 按 workspace、cwd、标题、所有者、状态筛选并列出会话。 |
 | `session_get` | 查看单个会话的元数据，可选附带最近消息。 |
-| `session_create` | 创建会话（`message` 必填，创建后立即启动新会话）。 |
-| `session_update` | 修改会话标题和/或切换模型。 |
+| `session_create` | 创建会话（`message` 默认必填，创建后立即启动新会话）。 |
+| `session_update` | 修改会话标题、模型、权限预设与工作区分组。 |
 | `session_close` | 归档并停止会话活动；不能关闭自己。 |
 | `session_open` | 恢复已归档的会话（幂等）。 |
 | `session_send` | 向目标会话投递消息（inject），不唤醒、不等回复。 |

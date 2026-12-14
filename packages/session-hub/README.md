@@ -65,11 +65,13 @@ DeepSeek Harness（DSH）的跨会话工具插件：查看、创建、管理会�
       defaultPreset: ''       # 继承不可用时用哪个；'' 表示不干预，交回宿主默认
     filters:
       denyWorkspaces: ["scratch", "tmux"]
+      allowWorkspaces: ["dsh-plugins"]  # create.workspace: allowlist 的放行名单
       allowSessions: []
 ```
 
 - **HMR 热重载**：DSH 监听 profile 配置变化，修改 `cordis.patch.yml` 后无需重启；若宿主没有拾取到，再重启 DSH。
 - **策略字段热更新**：`tools` / `ownership` / `permission` / `filters` 四个节点是 schemastery 的 volatile 字段，DSH 设置服务因此可以把它们渲染成可编辑表单，并把修改就地提交给运行中的插件；**下一次工具调用**即使用新值，无需重载。`enabled` 是例外：它决定“注册哪些工具”，在插件挂载时确定，改动后需要重载插件才增减工具。
+- **`tools` 是 10 个工具的固定键对象，不是 dict**：`session_list` … `session_search` 每个工具名在 schema 里各有一个固定键，写错或写不存在的工具名不会生效（校验时被丢弃），也不会被当成新工具；`tools` 用对象而不是 `z.dict(...)` 是 volatile 的要求——schemastery 不允许在 dict 内部标记 volatile 字段，设置服务也只递归 `object` 节点。
 - **`enabled: false` 的工具直接消失**：模型工具表里不再出现该工具，调用会得到“未知工具”，而不是运行时报错。
 - **配置来源仍是 profile**：设置页的修改写回同一份 profile 配置；插件没有独立于 profile 的私有配置文件。
 - **非法值回退默认，不抛异常**：字段类型或取值不合法时，该字段回退到该工具的默认值，其余字段不受影响。
@@ -91,7 +93,7 @@ DeepSeek Harness（DSH）的跨会话工具插件：查看、创建、管理会�
 | `workspace` | `any` / `same` / `allowlist` | `any` | `create` 允许的工作区范围 |
 | `allowTitle` | boolean | `true` | `false` 时 `create` 不暴露/不应用 `title` |
 | `allowModel` | boolean | `true` | `false` 时 `create` 不暴露/不应用模型参数 |
-| `limit` | 1–200 | `30` | `session_list` / `session_search` 的默认条数 |
+| `limit` | 1–200 | `30` | `session_list` / `session_search` 的默认条数（`session_search` 默认 `20`） |
 | `recent` | 0–50 | `10` | `session_get` 默认包含的最近消息条数 |
 | `status` | `all` / `running` / `idle` / `blank` / `archived` | `all` | `session_list` 默认状态过滤 |
 | `timeoutMaxMs` | 1000–600000 | `120000` | `session_wait` 的默认等待预算，也是单次上限 |
@@ -178,11 +180,11 @@ DeepSeek Harness（DSH）的跨会话工具插件：查看、创建、管理会�
 - 关闭调用方自身默认被拒绝：`session-hub: SELF_CLOSE_FORBIDDEN: a session cannot close itself`；`close.allowSelf: true` 后允许，`confirm: true` 本身不能绕过该默认。
 - `session_update` 未提供任何更新字段时返回 `session-hub: nothing to update`；`workspace` 与 `cwd` 同时提供时 `session_create` 返回 `session-hub: workspace and cwd are mutually exclusive`。
 - `session_create` 省略 `workspace` / `cwd` 时使用调用方 cwd；`provider` / `reasoning_effort` 都要求同时提供 `model`，省略 `provider` 时会在模型目录中解析唯一提供该模型的 provider。
-- 会话的工作区归属按固定优先级判定：宿主给出的 `workspaceId` → 工作区 `sessionIds` 登记（多个命中取 `path` 最深的）→ `cwd` 落在工作区 `path` 之下（同样取最深的）。因此嵌套工作区的会话归属子工作区，不会因为父工作区在列表中靠前而被父工作区“抢先”。
+- 会话的工作区归属只能推断（宿主既不在列表行、也不在会话头里提供「会话属于哪个工作区」的字段）：先看哪个工作区的 `sessionIds` 登记了它，多个命中取 `path` 最深的；都没登记时，取 `path` 包含会话 `cwd` 的最深工作区。因此嵌套工作区的会话归属子工作区，不会因为父工作区在列表中靠前而被父工作区“抢先”。
 - 目标为 `cwd`（含继承的调用方 cwd）时，`session_create` 会反查该 cwd 所属的工作区（先精确匹配 `path`，再取最深包含者）并以 `workspaceId` 提交，使新会话被登记进该工作区的 `sessionIds`；反查不到时仍按 `cwd` 创建，允许未分组。`create.workspace` 策略判定依据仍是 cwd 比较，不受该反查影响。
 - `session_get` 只统计 user / assistant 消息，每条截断 500 字符。无文本的消息按内容渲染：有 `tool-call` 块时显示 `(工具调用: <工具名>[, ...])`（按出现顺序），只有 `reasoning` 块时显示 `(仅推理内容)`，两者都没有才显示 `(无文本内容)`。
 - `session_get` 通过 `sessions`（live 会话）或 `sessionQuery.observeSession`（cold 会话）读取会话头与事件；读取失败返回 `session-hub: GET_FAILED: <原始错误>`，不再把任何失败都伪装成 `not found`。
-- 模型来自宿主的 `modelSelection` 投影，形状为 `{ lastUsed, pending }`：先取 `lastUsed`，为空再取 `pending`，模型不是非空字符串时视为“没有模型”。`session_list` 的 MODEL 列只显示模型 id（没有则 `-`）；`session_get` 显示 `- model: <provider>/<model>`，投影里没有 provider 时只显示模型 id，两者都没有时显示 `-`。
+- 模型来自宿主的 `modelSelection` 投影，线上形状为 `{ lastUsed, next }`：先取 `next`（宿主已把“已选但还没用过”的选择折叠进 `next`），为空再取 `lastUsed`，模型不是非空字符串时视为“没有模型”。注意 `next` 是 wire 字段名，内部 state 名才是 `pending`——按 `pending` 读会恒为 `undefined`。`session_list` 的 MODEL 列只显示模型 id（没有则 `-`）；`session_get` 显示 `- model: <provider>/<model>`，投影里没有 provider 时只显示模型 id，两者都没有时显示 `-`。
 - 权限预设来自宿主的 `permissions` 投影：wire 层只暴露 `{ currentValue }`，所以 `session_list` 的 PERMISSION 列（位置在 MODEL 之后、OWNER 之前）与 `session_get` 的 `- permission:` 都只显示该预设名，读不到时为 `-`。冷会话也能从列表行读到，不需要加载 agent。
 - `session_create` 的权限变更发生在 rename / 选模型之后、投递初始任务之前：新会话不会在“非预期权限”下跑第一轮。`permission_preset` 指定的名字不在宿主目录中时，创建照常成功，只是该行渲染为 `- permission: 失败（unknown preset "<name>"；可选项: ...）`，且不执行任何权限变更。
 - `session_update` 的权限变更与 title / model 互不干扰，各占一行；`permission_preset` 未知时直接返回 `session-hub: unknown preset ...`，不执行其它变更（不 rename、不选模型）。
@@ -284,7 +286,7 @@ pnpm test      # tsx --test，全部 491 个测试
 
 ```bash
 pnpm build
-dsh plugin --profile <name> add link:D:\myprojects\projects\dsh-plugins\packages\session-hub
+dsh plugin --profile <name> add link:D:\myprojects\code\dsh-plugins\packages\session-hub
 ```
 
 - 安装后需重启 DSH 生效；插件通过 `cordis.patch.yml` 向目标 profile 插入 `tool-session-hub` 行。
@@ -294,7 +296,7 @@ dsh plugin --profile <name> add link:D:\myprojects\projects\dsh-plugins\packages
 
 ## 宿主版本对应
 
-插件的 `devDependencies` 必须与**当前运行的宿主**处在同一套版本上，否则 `pnpm check` 校验的是比运行时更旧的类型：宿主 API 变了（例如 0.3 把模型目录从 `sessionController.modelCatalog()` 搬到 `modelController.catalog()`）编译期不会报，只能人工比对宿主源码才发现。
+插件的 `devDependencies` 必须与**当前运行的宿主**处在同一套版本上，否则 `pnpm check` 校验的是比运行时更旧的类型：宿主 API 变了（例如 0.3 把模型目录从 `sessionController.modelCatalog()` 搬到 `modelController.catalog()`）编译期不会报，只有对着宿主真实源码比对（下文第 3 步的 `check:contracts`）才会暴露。
 
 当前开发依赖（`packages/session-hub/package.json`）与本项目测过的宿主 DSH `0.3.0-rc.1` 的对应关系：
 
@@ -307,14 +309,14 @@ dsh plugin --profile <name> add link:D:\myprojects\projects\dsh-plugins\packages
 | `@deepseek-ai/dsh-llm` | `0.3.0-rc.1` | `0.3.0-rc.1` | `ContentBlock` |
 | `@deepseek-ai/dsh-session` | `0.3.0-rc.1` | `0.3.0-rc.1` | 源码目前未直接 import；保留它把宿主会话包锁在同一版本上 |
 
-宿主里的实际版本不需要重启就能读到：安装目录的 `app.asar` 内，`dsh/node_modules/@deepseek-ai/<pkg>/package.json` 的 `version` 就是运行时版本，`dsh/package.json` 是宿主 runtime 自身的版本。
+宿主里的实际版本不需要重启就能读到：安装目录的 `app.asar` 内，`dsh/node_modules/@deepseek-ai/<pkg>/package.json` 的 `version` 就是运行时版本，`dsh/package.json` 是宿主 runtime 自身的版本。`pnpm check:contracts` 的 `Dependency alignment` 表读的就是这两处，把上表逐包对齐（`OK` / `DRIFT` / `BREAKING`）。
 
 **升级 DSH 之后要做的**：
 
-1. 按上表把 `devDependencies` 里 4 个 `@deepseek-ai/dsh-*`、`schemastery`、`cordis` 改成宿主里的新版本，`pnpm install`；
+1. 按上表把 `devDependencies` 里 4 个 `@deepseek-ai/dsh-*`、`schemastery`、`cordis` 改成宿主里的新版本，`pnpm install`（漏改或改错会在第 3 步被报成 `DRIFT` 或 `BREAKING`）；
 2. `pnpm check` —— 我们**直接 import** 的宿主类型如果有签名/成员变化，在这里报出来；
-3. `pnpm check:contracts` —— 插件自己重述的宿主契约（`src/host/contracts.ts`）对着真实宿主源码逐条核对，覆盖 `tsc` 看不到的那一层；
-4. 两条都绿之后再 `pnpm build` / `pnpm test`。
+3. `pnpm check:contracts` —— 两组检查：插件自己重述的宿主契约（`src/host/contracts.ts`）对着真实宿主源码逐条核对，以及 `devDependencies` 与宿主实际版本的逐包对齐（`OK` / `DRIFT` / `BREAKING`）；覆盖 `tsc` 看不到的那一层；
+4. 都绿之后再 `pnpm build` / `pnpm test`。
 
 两层检查不可互相替代：`tsc` 只认 `devDependencies` 里的声明文件，`contracts.ts` 里手写的服务形态（`ctx.get('...')` 的返回值）是运行时事实，只有 `check:contracts` 会去读 `app.asar` 里的宿主源码比对。
 

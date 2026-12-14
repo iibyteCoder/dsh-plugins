@@ -12,19 +12,23 @@
  *
  * This script turns that hand audit into a repeatable probe:
  *
- *   1. read the installed `app.asar` (the host ships each package's `src/*.ts`),
+ *   1. read the installed `app.asar` (the host ships each package's `src/*.ts`
+ *      and its `package.json`),
  *   2. pull the `src/**` of the packages the contract mirrors into memory,
  *   3. compare every declared contract method against the real declaration
- *      (existence, call arity, awaitability), and
- *   4. compare the hand-written field names against the real wire shapes.
+ *      (existence, call arity, awaitability),
+ *   4. compare the hand-written field names against the real wire shapes, and
+ *   5. compare the plugin's `devDependencies` against the versions the host
+ *      actually ships, so a stale type declaration cannot hide behind `tsc`.
  *
  * Run it after every DSH upgrade and before every plugin release.
  *
  * Usage:
  *   node scripts/check-host-contracts.mjs [--asar <path>] [--dump <dir>] [--json]
  *
- * Exit codes: 0 all OK, 1 any BREAKING/DRIFT finding, 2 the host installation
- * could not be read (bad path, corrupt asar, no DSH packages inside).
+ * Exit codes: 0 nothing to fix (all OK, or DRIFT only — a DRIFT still needs a
+ * human decision), 1 any BREAKING finding, 2 the host installation could not be
+ * read (bad path, corrupt asar, no DSH packages inside).
  *
  * No third-party dependencies: extraction is inlined here on purpose so the
  * probe cannot silently pick up an `asar` package whose offsets disagree.
@@ -37,8 +41,22 @@ import { fileURLToPath } from 'node:url'
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const CONTRACTS_FILE = join(REPO_ROOT, 'packages', 'session-hub', 'src', 'host', 'contracts.ts')
 
+/** The plugin manifest whose `devDependencies` must match the installed host. */
+const PLUGIN_MANIFEST = join(REPO_ROOT, 'packages', 'session-hub', 'package.json')
+
 /** Package roots tried inside the asar, most specific first. */
 const PACKAGE_ROOTS = ['dsh/node_modules/@deepseek-ai', 'node_modules/@deepseek-ai']
+
+/** The scope of the host runtime packages; only these are version-aligned. */
+const HOST_SCOPE = '@deepseek-ai/'
+
+/**
+ * The three verdicts both check families report.
+ *
+ * `OK` needs no action, `DRIFT` needs a human confirmation, and `BREAKING` has
+ * to be fixed before the plugin is built or installed.
+ */
+const SEVERITY = Object.freeze({ OK: 'OK', DRIFT: 'DRIFT', BREAKING: 'BREAKING' })
 
 /**
  * Host packages whose `src/**` is needed. The service packages are the ones the
@@ -553,6 +571,38 @@ function readPackage(asar, name) {
   return { name, files, missing: files.length === 0 ? [`${name}/src/**/*.ts`] : undefined }
 }
 
+/**
+ * Read the `version` one host package actually ships in the asar.
+ *
+ * Takes the name without its scope: `readHostPackageVersion(asar, 'dsh-tools')`
+ * reads `dsh/node_modules/@deepseek-ai/dsh-tools/package.json`. A package the
+ * host does not ship (or whose manifest cannot be parsed) returns `undefined`
+ * instead of failing the run: reporting "the plugin needs a package the
+ * runtime does not have" is this check's job, not a tool error.
+ */
+function readHostPackageVersion(asar, name) {
+  for (const prefix of PACKAGE_ROOTS) {
+    const directory = [...prefix.split('/'), name]
+    const segments = [...directory, 'package.json']
+    let node = asarNode(asar, segments)
+    if (node === undefined) continue
+    // `link` entries are symlinks relative to their own directory.
+    if (typeof node.link === 'string') {
+      node = asarNode(asar, [...directory, ...node.link.split('/')])
+      if (node === undefined) continue
+    }
+    // A directory in place of a manifest carries no version to read.
+    if (node.files !== undefined) continue
+    try {
+      const parsed = JSON.parse(asarReadFile(asar, node, segments.join('/')).toString('utf8'))
+      if (typeof parsed.version === 'string') return parsed.version
+    } catch {
+      // Unparsable manifest: treated as "not shipped", reported by the caller.
+    }
+  }
+  return undefined
+}
+
 // ---------------------------------------------------------------------------
 // contract side
 // ---------------------------------------------------------------------------
@@ -713,10 +763,180 @@ function compareField(check, pkg, contractSource) {
 }
 
 // ---------------------------------------------------------------------------
+// dependency alignment
+// ---------------------------------------------------------------------------
+
+/**
+ * Parse `major.minor.patch` with an optional `-prerelease` tail.
+ *
+ * Build metadata (`+…`) never changes the API line, so it is ignored. Anything
+ * that is not a concrete version returns `undefined`, which the caller reports
+ * as "cannot compare, confirm by hand" rather than as a hard failure.
+ */
+function parseVersion(text) {
+  const match = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?/.exec(text.trim())
+  if (match === null) return undefined
+  return {
+    major: Number(match[1]),
+    minor: Number(match[2]),
+    patch: Number(match[3]),
+    prerelease: match[4] ?? '',
+  }
+}
+
+/**
+ * The bare version a `devDependencies` spec names, without its range prefix.
+ *
+ * `~4.2.0`, `^4.2.0` and `4.2.0` all name `4.2.0`: the comparison is against
+ * the version the host installs, not against pnpm's resolution rules, so the
+ * prefix carries no information here. A range that names no single version
+ * (`*`, `latest`, `>=0.3.0`, `a || b`) keeps its text and fails to parse.
+ */
+function rangeBase(spec) {
+  return spec.replace(/^\s*[\^~=v]+/, '').trim()
+}
+
+/**
+ * How much a `devDependencies` version difference matters.
+ *
+ * `pnpm check` resolves types from `devDependencies` only, while the plugin
+ * *runs* against whatever the installed host ships, so the two can drift
+ * without a single compile error — this check is the only thing that sees both
+ * numbers at once. Three grades, and the split between the last two is the
+ * whole point:
+ *
+ * - `OK`: the declared version equals the host version, so `tsc` and the
+ *   runtime read the same declarations.
+ * - `DRIFT`: same `major.minor`, different `patch` or prerelease
+ *   (`0.3.0-rc.1` vs `0.3.0-rc.2`). Inside one minor the host keeps the names
+ *   and call shapes this plugin restates — a fix release or a newer `rc` adds
+ *   no API the declared types are missing — but behaviour and wire details may
+ *   have moved, so the new version has to be re-confirmed against it
+ *   (`pnpm check`, `pnpm check:contracts`). It does not block a build.
+ * - `BREAKING`: a different `major` or `minor`. The host makes no
+ *   compatibility promise across a minor boundary — 0.3 moved the model
+ *   catalog from `sessionController.modelCatalog()` to
+ *   `modelController.catalog()` — so the declared types can describe an API the
+ *   runtime no longer has, and `tsc` cannot see it. Building or installing the
+ *   plugin against those stale declarations ships the mismatch, so this must be
+ *   fixed before anything else.
+ *
+ * @param spec - the raw spec as written in the manifest, range prefix included.
+ * @param hostVersion - the raw `version` the installed host ships, or
+ *   `undefined` when the host does not ship the package.
+ * @returns the severity, the rule that fired (for the table) and the full
+ *   explanation (for the findings list).
+ */
+function classifyVersionAlignment(spec, hostVersion) {
+  if (hostVersion === undefined) {
+    return {
+      severity: SEVERITY.BREAKING,
+      reason: 'the host does not ship it',
+      message: 'the installed host does not ship this package, so the plugin compiles against declarations whose runtime cannot be resolved',
+    }
+  }
+  const declaredText = rangeBase(spec)
+  const host = parseVersion(hostVersion)
+  if (host === undefined) {
+    return {
+      severity: SEVERITY.DRIFT,
+      reason: 'host version unparsable',
+      message: `the host ships \`${hostVersion}\`, which is not a concrete version; compare it by hand`,
+    }
+  }
+  const declared = parseVersion(declaredText)
+  if (declared === undefined) {
+    return {
+      severity: SEVERITY.DRIFT,
+      reason: 'declared range is not concrete',
+      message: `\`${spec}\` names no concrete version; pin \`${hostVersion}\` so the types and the runtime cannot disagree`,
+    }
+  }
+  if (declared.major !== host.major || declared.minor !== host.minor) {
+    return {
+      severity: SEVERITY.BREAKING,
+      reason: 'major/minor differ',
+      message: `declared ${declaredText} vs host ${hostVersion}: major/minor differ, so the declared types describe a different API line than the running host — bump devDependencies first`,
+    }
+  }
+  if (declared.patch !== host.patch || declared.prerelease !== host.prerelease) {
+    return {
+      severity: SEVERITY.DRIFT,
+      reason: 'patch/prerelease differ',
+      message: `declared ${declaredText} vs host ${hostVersion}: same ${host.major}.${host.minor} but a different patch/prerelease, so the declarations and the runtime are out of step — sync devDependencies to the host version and re-confirm`,
+    }
+  }
+  return { severity: SEVERITY.OK, reason: '', message: null }
+}
+
+/**
+ * Check every `@deepseek-ai/*` entry of the plugin manifest's `devDependencies`
+ * against the version the installed host ships.
+ *
+ * The reverse direction is deliberately not a finding: the host ships hundreds
+ * of `@deepseek-ai/*` packages and the plugin is allowed to use a small subset,
+ * so a package the manifest does not declare is simply unused. A package the
+ * manifest declares but the host does not ship is the dangerous direction and
+ * is reported as `BREAKING` by {@link classifyVersionAlignment}.
+ */
+function checkDependencyAlignment(asar) {
+  let manifest
+  try {
+    manifest = JSON.parse(readFileSync(PLUGIN_MANIFEST, 'utf8'))
+  } catch (error) {
+    throw new ToolError(`cannot read ${PLUGIN_MANIFEST}: ${error.code ?? error.message}`)
+  }
+  const declared = manifest?.devDependencies
+  if (declared === null || typeof declared !== 'object' || Array.isArray(declared)) {
+    throw new ToolError(`${PLUGIN_MANIFEST} declares no devDependencies object to align`)
+  }
+
+  const checks = Object.keys(declared)
+    .filter((name) => name.startsWith(HOST_SCOPE))
+    .sort()
+    .map((name) => {
+      const spec = declared[name]
+      const hostVersion = readHostPackageVersion(asar, name.slice(HOST_SCOPE.length))
+      const verdict = typeof spec === 'string'
+        ? classifyVersionAlignment(spec, hostVersion)
+        : {
+            severity: SEVERITY.DRIFT,
+            reason: 'no version string',
+            message: `\`${name}\` does not declare a version string; pin the version the host ships`,
+          }
+      return {
+        family: 'dependency',
+        name,
+        declared: typeof spec === 'string' ? spec : String(spec),
+        host: hostVersion ?? null,
+        severity: verdict.severity,
+        reason: verdict.reason,
+        message: verdict.message,
+      }
+    })
+  return { manifest: PLUGIN_MANIFEST, checks, summary: summarize(checks) }
+}
+
+// ---------------------------------------------------------------------------
 // reporting
 // ---------------------------------------------------------------------------
 
-const RESULT_LABEL = { OK: 'OK', DRIFT: 'DRIFT', BREAKING: 'BREAKING' }
+/** Human-readable label of each severity; derived from {@link SEVERITY}. */
+const RESULT_LABEL = {
+  [SEVERITY.OK]: 'OK',
+  [SEVERITY.DRIFT]: 'DRIFT',
+  [SEVERITY.BREAKING]: 'BREAKING',
+}
+
+/** Count one check family's severities; each family is summarized on its own. */
+function summarize(checks) {
+  return {
+    total: checks.length,
+    ok: checks.filter((check) => check.severity === SEVERITY.OK).length,
+    drift: checks.filter((check) => check.severity === SEVERITY.DRIFT).length,
+    breaking: checks.filter((check) => check.severity === SEVERITY.BREAKING).length,
+  }
+}
 
 /** A declaration under `client/` mirrors the API for a remote caller; prefer the service one. */
 const CLIENT_VIEW = /(^|\/)client\//
@@ -737,6 +957,7 @@ function renderHuman(report) {
   lines.push(`  asar:      ${report.host.asar}`)
   lines.push(`  host:      ${report.host.name ?? 'unknown'} ${report.host.version ?? ''}`.trimEnd())
   lines.push(`  contracts: ${report.contractsFile}`)
+  lines.push(`  manifest:  ${report.dependencyAlignment.manifest}`)
   lines.push(`  packages:  ${report.packages.join(', ')}`)
   lines.push('')
   lines.push('Method surface (expected arity is read from contracts.ts)')
@@ -760,17 +981,35 @@ function renderHuman(report) {
   }
   lines.push('')
   lines.push(`Host sites are @deepseek-ai/dsh-<package>/<file>:<line> inside the asar.`)
+  lines.push('')
+  lines.push('Dependency alignment (devDependencies vs the version the installed host ships)')
+  const dependencyHead = `  ${pad('PACKAGE', 34)}${pad('DECLARED', 14)}${pad('HOST', 14)}${pad('RESULT', 10)}NOTE`
+  lines.push(dependencyHead)
+  lines.push('  ' + '-'.repeat(dependencyHead.length - 2))
+  for (const entry of report.dependencyAlignment.checks) {
+    const row = `  ${pad(entry.name, 34)}${pad(entry.declared, 14)}${pad(entry.host ?? '(not shipped)', 14)}${pad(RESULT_LABEL[entry.severity], 10)}${entry.reason}`
+    lines.push(row.trimEnd())
+  }
 
-  const findings = report.checks.filter((check) => check.severity !== 'OK')
+  const findings = [
+    ...report.checks.filter((check) => check.severity !== SEVERITY.OK),
+    ...report.dependencyAlignment.checks.filter((check) => check.severity !== SEVERITY.OK),
+  ]
   lines.push('')
   if (findings.length === 0) {
     lines.push('No drift: every declared contract method and wire field matches the installed host.')
+    lines.push('Dependency alignment: every @deepseek-ai devDependency matches the version the host ships.')
   } else {
     lines.push(`Findings (${findings.length})`)
     for (const finding of findings) {
-      const where = finding.family === 'method' ? `${finding.contract}.${finding.method}` : finding.id
+      const where = finding.family === 'method'
+        ? `${finding.contract}.${finding.method}`
+        : finding.family === 'dependency'
+          ? `${finding.name} (devDependency)`
+          : finding.id
       lines.push(`  [${RESULT_LABEL[finding.severity]}] ${where}`)
       lines.push(`    ${finding.message}`)
+      if (finding.family === 'dependency') continue
       if (finding.contractSite !== undefined && finding.contractSite !== null) {
         lines.push(`    host site: ${siteLabel(finding.site)}; contract site: contracts.ts:${finding.contractSite.line}`)
       } else {
@@ -785,6 +1024,10 @@ function renderHuman(report) {
   lines.push('')
   lines.push(
     `Summary: ${report.summary.total} checks — OK ${report.summary.ok}, DRIFT ${report.summary.drift}, BREAKING ${report.summary.breaking}`,
+  )
+  const dependency = report.dependencyAlignment.summary
+  lines.push(
+    `Dependency summary: ${dependency.total} checks — OK ${dependency.ok}, DRIFT ${dependency.drift}, BREAKING ${dependency.breaking}`,
   )
   return lines.join('\n')
 }
@@ -826,7 +1069,12 @@ function helpText() {
     '  --json          print the report as JSON instead of a table',
     '  -h, --help      show this help',
     '',
-    'Exit codes: 0 all OK, 1 any BREAKING/DRIFT finding, 2 host not readable.',
+    'Checks come in two families, summarized separately: the contract surface',
+    '(methods and wire fields) and the dependency alignment between the plugin',
+    "manifest's devDependencies and the versions the installed host ships.",
+    '',
+    'Exit codes: 0 nothing to fix (OK, or DRIFT only), 1 any BREAKING finding,',
+    '            2 host not readable.',
   ].join('\n')
 }
 
@@ -1048,12 +1296,10 @@ function main() {
       })
     }
 
-    const summary = {
-      total: checks.length,
-      ok: checks.filter((check) => check.severity === 'OK').length,
-      drift: checks.filter((check) => check.severity === 'DRIFT').length,
-      breaking: checks.filter((check) => check.severity === 'BREAKING').length,
-    }
+    // --- dependency alignment ----------------------------------------------
+    const dependencyAlignment = checkDependencyAlignment(asar)
+
+    const summary = summarize(checks)
     const report = {
       tool: 'check-host-contracts',
       generatedAt: new Date().toISOString(),
@@ -1062,8 +1308,11 @@ function main() {
       packages: found.map((pkg) => `${pkg.name} (${pkg.files.length} files)`),
       checks,
       summary,
+      dependencyAlignment,
     }
-    const exitCode = summary.drift + summary.breaking === 0 ? 0 : 1
+    // Only BREAKING blocks: a DRIFT still needs a human decision, but it is not
+    // proof that the plugin cannot run against the installed host.
+    const exitCode = summary.breaking + dependencyAlignment.summary.breaking === 0 ? 0 : 1
     if (options.json) process.stdout.write(`${JSON.stringify({ ...report, exitCode }, null, 2)}\n`)
     else process.stdout.write(`${renderHuman(report)}\n`)
     return exitCode
