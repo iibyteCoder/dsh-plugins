@@ -7,7 +7,14 @@
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
   "exports": {
-    ".": "./lib/index.js"
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./client": {
+      "default": "./lib/client.js"
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "lib",
@@ -17,10 +24,16 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-plugin-manager"
+      ]
     }
   },
   "scripts": {
-    "build": "rimraf lib && tsc -p tsconfig.build.json",
+    "build": "rimraf lib && tsc -p tsconfig.build.json && node esbuild.config.mjs",
     "check": "tsc -p tsconfig.json --noEmit",
     "test": "tsx --test test/index.test.ts"
   },
@@ -32,6 +45,9 @@
     "@deepseek-ai/dsh-tools": "0.3.0-rc.1",
     "@deepseek-ai/schemastery": "3.20.0",
     "@types/node": "^20.19.43",
+    "@types/react": "^19.3.1",
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
     "rimraf": "^6.1.4",
     "tsx": "^4.23.15",
     "typescript": "~5.9.3"
