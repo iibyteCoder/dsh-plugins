@@ -6,7 +6,7 @@
  * never loads a second copy of a host package.
  */
 import type { AgentStatus } from '@deepseek-ai/dsh-agent'
-import type { AgentMessage } from '../shared/types.js'
+import type { AgentMessage, WorkspaceSummary } from '../shared/types.js'
 
 /**
  * The one list request this plugin issues.
@@ -210,12 +210,15 @@ export interface SessionController {
   resolveAgent(sessionId: string): Promise<AgentResolution | undefined>
 }
 
-export interface WorkspaceSummary {
-  readonly id?: unknown
-  readonly title?: unknown
-  readonly path?: unknown
-  readonly sessionIds?: unknown
-}
+/**
+ * One workspace, as the read-only projection every layer sees.
+ *
+ * Declared in `shared/types.ts`: the attribution model there needs the shape,
+ * and a `shared` module may not import this one. Re-exported here because this
+ * file is the host-facing contract surface the rest of the plugin imports, so
+ * no call site has to know where the projection is declared.
+ */
+export type { WorkspaceSummary }
 
 /**
  * A workspace the host can attach a session to: its id is a non-empty string.

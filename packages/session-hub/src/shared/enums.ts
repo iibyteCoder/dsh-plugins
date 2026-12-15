@@ -128,6 +128,24 @@ export enum WorkspaceMoveKind {
   Noop = 'noop',
 }
 
+/**
+ * How the workspace reported for a session was determined.
+ *
+ * The host exposes no explicit session→workspace field, so ownership is derived
+ * from two signals of different strength (see `workspaceForSession`). Naming the
+ * signal is what lets a listing reader tell an explicit membership from a path
+ * coincidence: after `session_update` moves a session out of its group, the
+ * containing-path rule still names that group, and only the attribution says so.
+ */
+export enum WorkspaceAttribution {
+  /** The workspace's own `sessionIds` list registers this session. */
+  Registered = 'registered',
+  /** No registration; the name came from the deepest workspace containing the cwd. */
+  Inferred = 'inferred',
+  /** Neither registration nor a containing workspace applies. */
+  None = 'none',
+}
+
 /** Outcome of `session_wait`, distinguishing the five terminal states. */
 export enum WaitOutcome {
   Archived = 'archived',

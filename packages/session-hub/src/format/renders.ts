@@ -12,6 +12,7 @@ import {
   PermissionSource,
   SessionEventKind,
   WaitOutcome,
+  WorkspaceAttribution,
   WorkspaceMoveKind,
 } from '../shared/enums.js'
 import { sessionHubError } from '../shared/errors.js'
@@ -27,8 +28,18 @@ import type {
   SessionMessageView,
   UpdatedSessionView,
   WorkspaceChangeView,
+  WorkspaceResolution,
+  WorkspaceSummary,
 } from '../shared/types.js'
 import { formatTable, formatTime, truncateText } from './text.js'
+
+/**
+ * The cell text of a column whose value is unknown.
+ *
+ * Every listing column and detail line spells "nothing here" this way, so the
+ * character lives in one place instead of in each renderer that needs it.
+ */
+export const EMPTY_CELL = '-'
 
 const LIST_HEADER = [
   'ID',
@@ -65,12 +76,12 @@ export function renderSessionList(view: SessionListView): string {
 
   const rows = view.rows.map((row) => [
     row.id,
-    row.title === '' ? '-' : row.title,
+    row.title === '' ? EMPTY_CELL : row.title,
     row.workspace,
-    row.cwd === '' ? '-' : row.cwd,
+    row.cwd === '' ? EMPTY_CELL : row.cwd,
     row.status,
-    row.model === '' ? '-' : row.model,
-    row.permission === '' ? '-' : row.permission,
+    row.model === '' ? EMPTY_CELL : row.model,
+    row.permission === '' ? EMPTY_CELL : row.permission,
     row.owner,
     formatTime(row.updatedAt),
   ])
@@ -82,6 +93,38 @@ export function renderSessionList(view: SessionListView): string {
   const hidden = view.total - view.offset - shown
   if (view.offset > 0 && hidden > 0) lines.push(`还有 ${hidden} 条未显示，增大 offset 继续`)
   return lines.join('\n')
+}
+
+/**
+ * The name a result uses for a workspace: its title, else its path.
+ * A title is what a caller recognizes, but the registry makes it optional, so
+ * the path — the durable field next to it — is the honest fallback.
+ */
+export function workspaceName(workspace: WorkspaceSummary): string {
+  const title = workspace.title
+  if (typeof title === 'string' && title.trim() !== '') return title
+  const candidate = workspace.path
+  return typeof candidate === 'string' ? candidate : ''
+}
+
+/** How a listing cell marks a workspace name that only a containing path produced. */
+const INFERRED_MARKER = '(推断)'
+
+/**
+ * The workspace cell of one listing row, marked when the name is only inferred.
+ *
+ * A registered session shows the plain group name. A session that merely lives
+ * inside a workspace's path shows `名字 (推断)`: the host has no membership for
+ * it, and a session moved out of its group keeps that path, so the marker is
+ * what keeps the listing from claiming a registration that no longer exists.
+ * `-` means no workspace applies at all.
+ */
+export function renderWorkspaceCell(resolution: WorkspaceResolution): string {
+  const { workspace, attribution } = resolution
+  if (workspace === null || attribution === WorkspaceAttribution.None) return EMPTY_CELL
+  const name = workspaceName(workspace)
+  if (name === '') return EMPTY_CELL
+  return attribution === WorkspaceAttribution.Inferred ? `${name} ${INFERRED_MARKER}` : name
 }
 
 /**
@@ -104,7 +147,7 @@ export function renderSearchResults(view: SearchView): string {
 
   const rows = view.hits.map((hit) => [
     hit.sessionId,
-    hit.title === '' ? '-' : hit.title,
+    hit.title === '' ? EMPTY_CELL : hit.title,
     truncateText(hit.snippet, SEARCH_SNIPPET_CHARS),
   ])
   // `total` counts the raw host hits, `view.hits` is already collapsed to one
@@ -282,9 +325,31 @@ export function renderCreated(view: CreatedSessionView): string {
   return lines.join('\n')
 }
 
-/** Render the `session_update` result. */
-export function renderUpdated(view: UpdatedSessionView): string {
-  const lines = [`已更新会话 ${view.sessionId}`]
+/** The `session_update` result header, before the session id it names. */
+const UPDATED_HEADER = '已更新会话'
+
+/**
+ * What an update header adds when a requested change failed.
+ *
+ * A failed change already has its own line, but the header is what a caller
+ * reads to decide whether the call succeeded: without this marker, a rejected
+ * workspace move or preset still reads as an applied update.
+ */
+const PARTIAL_FAILURE_MARKER = '（部分失败）'
+
+/**
+ * Render the `session_update` result.
+ *
+ * `partialFailure` says whether any requested change failed; the successful
+ * changes are still listed either way, because the session itself was updated
+ * and the caller needs to see which parts did land.
+ */
+export function renderUpdated(view: UpdatedSessionView, partialFailure: boolean): string {
+  const lines = [
+    partialFailure
+      ? `${UPDATED_HEADER} ${view.sessionId}${PARTIAL_FAILURE_MARKER}`
+      : `${UPDATED_HEADER} ${view.sessionId}`,
+  ]
   appendChange(lines, renderChangeLine('title', view.title, TITLE_CHANGE_FAILED))
   appendChange(lines, renderChangeLine('model', mapChangeValue(view.model, renderModelSelection)))
   appendPermission(lines, view.permission, false)
@@ -355,7 +420,7 @@ function appendWorkspace(lines: string[], change: WorkspaceChangeView | undefine
 }
 
 function displayValue(value: unknown): string {
-  if (value === undefined || value === null || value === '') return '-'
+  if (value === undefined || value === null || value === '') return EMPTY_CELL
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
     return String(value)
   }
@@ -363,7 +428,7 @@ function displayValue(value: unknown): string {
     const record = value as { readonly id?: unknown; readonly kind?: unknown }
     if (typeof record.id === 'string') return record.id
     if (typeof record.kind === 'string') return record.kind
-    return '-'
+    return EMPTY_CELL
   }
-  return '-'
+  return EMPTY_CELL
 }

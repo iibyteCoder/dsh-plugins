@@ -493,7 +493,7 @@ describe('session_update / close / open', () => {
     assert.equal(
       text,
       [
-        '已更新会话 target',
+        '已更新会话 target（部分失败）',
         '- title: Renamed',
         '- model: 失败（session-hub: model "nope" is not routable）',
       ].join('\n'),
@@ -516,7 +516,9 @@ describe('session_update / close / open', () => {
 
     assert.equal(
       text,
-      ['已更新会话 target', '- title: Renamed', '- model: 失败（select denied）'].join('\n'),
+      ['已更新会话 target（部分失败）', '- title: Renamed', '- model: 失败（select denied）'].join(
+        '\n',
+      ),
     )
   })
 
@@ -587,7 +589,11 @@ describe('session_update / close / open', () => {
     assert.deepEqual(calls.rename, [{ sessionId: 'target', title: 'Renamed' }])
     assert.equal(
       text,
-      ['已更新会话 target', '- title: Renamed', '- permission: 失败（preset is locked）'].join('\n'),
+      [
+        '已更新会话 target（部分失败）',
+        '- title: Renamed',
+        '- permission: 失败（preset is locked）',
+      ].join('\n'),
     )
   })
 
@@ -600,7 +606,10 @@ describe('session_update / close / open', () => {
     assert.deepEqual(calls.execute, [])
     assert.equal(
       text,
-      ['已更新会话 target', '- permission: 失败（the host offers no /permission command）'].join('\n'),
+      [
+        '已更新会话 target（部分失败）',
+        '- permission: 失败（the host offers no /permission command）',
+      ].join('\n'),
     )
   })
 
@@ -614,7 +623,10 @@ describe('session_update / close / open', () => {
     assert.deepEqual(calls.execute, [])
     assert.equal(
       text,
-      ['已更新会话 target', '- permission: 失败（session "target" has no live agent to run a command against）'].join('\n'),
+      [
+        '已更新会话 target（部分失败）',
+        '- permission: 失败（session "target" has no live agent to run a command against）',
+      ].join('\n'),
     )
   })
 
@@ -690,7 +702,10 @@ describe('session_update / close / open', () => {
     assert.deepEqual(calls.detach, [])
     assert.equal(
       text,
-      ['已更新会话 target', '- workspace: 失败（session-hub: workspace "nope" not found）'].join('\n'),
+      [
+        '已更新会话 target（部分失败）',
+        '- workspace: 失败（session-hub: workspace "nope" not found）',
+      ].join('\n'),
     )
   })
 
@@ -717,7 +732,10 @@ describe('session_update / close / open', () => {
     assert.deepEqual(calls.detach, [])
     assert.equal(
       text,
-      ['已更新会话 target', '- workspace: 失败（session-hub: workspace "beta" not found）'].join('\n'),
+      [
+        '已更新会话 target（部分失败）',
+        '- workspace: 失败（session-hub: workspace "beta" not found）',
+      ].join('\n'),
     )
   })
 
@@ -733,7 +751,7 @@ describe('session_update / close / open', () => {
     assert.deepEqual(calls.detach, [{ workspace: 'ws-alpha', sessionId: 'target' }])
     assert.equal(
       text,
-      ['已更新会话 target', '- workspace: 失败（attach denied）'].join('\n'),
+      ['已更新会话 target（部分失败）', '- workspace: 失败（attach denied）'].join('\n'),
     )
   })
 
@@ -763,6 +781,98 @@ describe('session_update / close / open', () => {
     const text = await run('session_update', { session_id: 'target', workspace: '' }, ctx)
 
     assert.notEqual(text, 'session-hub: nothing to update')
+  })
+
+  // --- session_update result header -----------------------------------------
+
+  // The header is the only line that turns the per-change lines into one
+  // verdict. It stays plain when everything landed...
+  test('the update header stays plain when every requested change was applied', async () => {
+    await recordOwner('target', callerId)
+    const { ctx, calls } = createCtx({
+      workspaces: [alpha, beta],
+      commandResult: commandSuccess('preset read-only'),
+    })
+
+    const text = await run(
+      'session_update',
+      {
+        session_id: 'target',
+        title: 'Renamed',
+        provider: 'p1',
+        model: 'model-a',
+        permission_preset: 'read-only',
+        workspace: 'beta',
+      },
+      ctx,
+    )
+
+    assert.deepEqual(calls.rename, [{ sessionId: 'target', title: 'Renamed' }])
+    assert.deepEqual(calls.selectModel, [
+      { sessionId: 'target', provider: 'p1', model: 'model-a' },
+    ])
+    assert.deepEqual(calls.execute.map((call) => call.line), ['/permission read-only'])
+    assert.deepEqual(calls.attach, [{ workspace: 'ws-beta', sessionId: 'target' }])
+    assert.deepEqual(calls.detach, [{ workspace: 'ws-alpha', sessionId: 'target' }])
+    assert.equal(
+      text,
+      [
+        '已更新会话 target',
+        '- title: Renamed',
+        '- model: p1/model-a',
+        '- permission: read-only',
+        '- workspace: beta（已移出 alpha）',
+      ].join('\n'),
+    )
+  })
+
+  // ...and says so when anything failed, including the workspace move the real
+  // host refuses because the target workspace path is not the session cwd.
+  test('a refused workspace move marks the header as partially failed', async () => {
+    await recordOwner('target', callerId)
+    const { ctx } = createCtx({ workspaces: [alpha, gamma], sessionCwd: alphaDir })
+
+    const text = await run(
+      'session_update',
+      { session_id: 'target', title: 'Renamed', workspace: 'gamma' },
+      ctx,
+    )
+
+    assert.match(text, /^已更新会话 target（部分失败）$/m)
+    assert.match(text, /^- title: Renamed$/m)
+    assert.match(text, /^- workspace: 失败（session-hub: workspace path "/m)
+  })
+
+  // Every failed change keeps its own line under the one partial header.
+  test('an update whose every change failed still lists each failure', async () => {
+    await recordOwner('target', callerId)
+    const { ctx } = createCtx({
+      commandResult: { commandId: 'cmd-1', result: { kind: 'error', text: 'preset is locked' } },
+    })
+    ctx.sessionController.rename = async (): Promise<unknown> => {
+      throw new Error('rename denied')
+    }
+
+    const text = await run(
+      'session_update',
+      {
+        session_id: 'target',
+        title: 'Renamed',
+        model: 'nope',
+        permission_preset: 'read-only',
+      },
+      ctx,
+    )
+
+    assert.equal(
+      text,
+      [
+        '已更新会话 target（部分失败）',
+        '- title: 设置失败（rename denied）',
+        '- model: 失败（session-hub: model "nope" is not routable）',
+        '- permission: 失败（preset is locked）',
+      ].join('\n'),
+    )
   })
 
   // --- session_close --------------------------------------------------------

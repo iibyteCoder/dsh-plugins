@@ -28,6 +28,7 @@ import {
   renderClosed,
   renderOpened,
   renderUpdated,
+  workspaceName,
 } from '../format/renders.js'
 import type { SessionController } from '../host/contracts.js'
 import { isKnownPreset, readPermissionCatalog } from '../host/permission.js'
@@ -42,12 +43,18 @@ import {
   memberWorkspacesOf,
   membershipOf,
 } from '../host/workspace-membership.js'
-import { workspaceName } from '../host/workspace-lookup.js'
 import { asToolArgs } from '../shared/args.js'
-import { ErrorCode, PermissionSource, ToolName, WorkspaceMoveKind } from '../shared/enums.js'
+import {
+  ChangeKind,
+  ErrorCode,
+  PermissionSource,
+  ToolName,
+  WorkspaceMoveKind,
+} from '../shared/enums.js'
 import { errorMessage, sessionHubError, sessionHubText } from '../shared/errors.js'
 import { callerIdOf } from '../shared/exec.js'
 import type {
+  ChangeView,
   HostContext,
   ToolExecContext,
   UpdatedSessionView,
@@ -326,7 +333,30 @@ async function executeSessionUpdate(
     permission: changes.permission,
     ...(workspace === undefined ? {} : { workspace }),
   }
-  return renderUpdated(view)
+  return renderUpdated(view, hasFailedChange(view))
+}
+
+/**
+ * Whether any requested change of an update failed.
+ *
+ * Every change the result reports participates — title, model, permission and
+ * workspace membership — because the header is the only place that turns a list
+ * of per-change lines into one verdict. A workspace failure counts: the host
+ * refuses an attach when the workspace path is not the session cwd, and that
+ * refusal must not read as an applied update just because a rename succeeded.
+ */
+function hasFailedChange(view: UpdatedSessionView): boolean {
+  return (
+    isFailedChange(view.title) ||
+    isFailedChange(view.model) ||
+    (view.permission !== undefined && !view.permission.applied) ||
+    (view.workspace !== undefined && 'error' in view.workspace)
+  )
+}
+
+/** True when the host (or the plan) refused this change. */
+function isFailedChange(change: ChangeView<unknown>): boolean {
+  return change.kind === ChangeKind.Failed
 }
 
 /**

@@ -19,7 +19,12 @@ import {
 } from '@deepseek-ai/dsh-tools'
 
 import type { ResolvedSettings, ResolvedToolPolicy, SettingsReader } from '../config/resolve.js'
-import { renderSessionDetail, renderSessionList } from '../format/renders.js'
+import {
+  EMPTY_CELL,
+  renderSessionDetail,
+  renderSessionList,
+  renderWorkspaceCell,
+} from '../format/renders.js'
 import { readOwnerIndex } from '../host/owner-index.js'
 import { currentPresetOf } from '../host/permission.js'
 import {
@@ -44,7 +49,7 @@ import {
 } from '../host/workspace-lookup.js'
 import { readServices, requireController } from '../host/services.js'
 import type { SessionSummary, WorkspaceSummary } from '../host/contracts.js'
-import { integerOption, textOrDash } from '../shared/args.js'
+import { integerOption } from '../shared/args.js'
 import {
   ErrorCode,
   OwnerFilter,
@@ -258,7 +263,8 @@ async function executeSessionList(
     // Filtering also has to see subagent children, which are never written to
     // the owner index; the column below still renders the recorded owner only.
     const creatorId = creatorOf(ownerId, item)
-    const workspace = workspaceForSession(item, workspaces)
+    const resolution = workspaceForSession(item, workspaces)
+    const workspace = resolution.workspace ?? undefined
 
     if (!isSessionVisible({ sessionId: id, ownerId: ownerId ?? '', cwd, workspace }, rules)) {
       continue
@@ -273,7 +279,7 @@ async function executeSessionList(
     views.push({
       id,
       title,
-      workspace: textOrDash(workspace?.title),
+      workspace: renderWorkspaceCell(resolution),
       cwd,
       status,
       model: sessionModel(item),
@@ -318,7 +324,8 @@ async function executeSessionGet(
   const ownerId = (await readOwnerIndex())[id]?.ownerSessionId
   const callerId = callerIdOf(exec)
   const workspaces = loadWorkspaces(services.workspaces)
-  const workspace = workspaceForSession({ sessionId: id, cwd: header.cwd }, workspaces)
+  const workspace =
+    workspaceForSession({ sessionId: id, cwd: header.cwd }, workspaces).workspace ?? undefined
   const rules: VisibilityRules = {
     scope: policy.scope,
     callerId,
@@ -418,8 +425,8 @@ function passesWorkspaceFilter(
 ): boolean {
   if (filter === null) return true
   if (filter.matched.length === 0) return false
-  const workspace = workspaceForSession(item, workspaces)
-  return workspace !== undefined && filter.matched.includes(workspace)
+  const workspace = workspaceForSession(item, workspaces).workspace
+  return workspace !== null && filter.matched.includes(workspace)
 }
 
 function buildOwnerFilter(value: string): string {
@@ -468,6 +475,6 @@ function statusForFilter(filter: StatusFilter): SessionStatus | undefined {
 }
 
 function ownerLabel(ownerId: unknown, callerId: string | undefined): string {
-  if (typeof ownerId !== 'string' || ownerId === '') return '-'
+  if (typeof ownerId !== 'string' || ownerId === '') return EMPTY_CELL
   return ownerId === callerId ? 'self' : ownerId
 }

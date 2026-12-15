@@ -94,7 +94,9 @@ async function allowedSessionIds(
         sessionId,
         ownerId: owners[sessionId]?.ownerSessionId ?? '',
         cwd: sessionCwd(item),
-        workspace: workspaceForSession(item, workspaces),
+        // Search only needs the workspace for the allow/deny rules, so the
+        // attribution the lookup also reports is deliberately dropped here.
+        workspace: workspaceForSession(item, workspaces).workspace ?? undefined,
       },
       options,
     )

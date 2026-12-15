@@ -5,12 +5,14 @@
  * the deepest containing path; explicit membership beating a path coincidence.
  * Stating them once keeps `session_list`, `session_create` and `session_update`
  * agreeing about ownership. Read side only: the mutations live in
- * `workspace-membership.ts`.
+ * `workspace-membership.ts`. A lookup reports *how* it answered as well as the
+ * answer, because a registered membership and a containing path are not the
+ * same fact.
  */
 
-import { HostService } from '../shared/enums.js'
+import { HostService, WorkspaceAttribution } from '../shared/enums.js'
 import { cwdKey, isWithinPath } from '../shared/paths.js'
-import type { HostContext } from '../shared/types.js'
+import type { HostContext, WorkspaceResolution } from '../shared/types.js'
 import type { IdentifiedWorkspace, SessionSummary, WorkspaceRegistry, WorkspaceSummary } from './contracts.js'
 import { readServices, serviceOf } from './services.js'
 import { sessionCwd, sessionIdOf } from './session-fields.js'
@@ -61,18 +63,6 @@ export function matchesWorkspace(workspace: WorkspaceSummary, needle: string): b
 }
 
 /**
- * The name a result uses for a workspace: its title, else its path.
- * A title is what a caller recognizes, but the registry makes it optional, so
- * the path — the durable field next to it — is the honest fallback.
- */
-export function workspaceName(workspace: WorkspaceSummary): string {
-  const title = workspace.title
-  if (typeof title === 'string' && title.trim() !== '') return title
-  const candidate = workspace.path
-  return typeof candidate === 'string' ? candidate : ''
-}
-
-/**
  * Whether two summaries describe the same workspace.
  * The registry id is the identity the host itself uses; a summary without one
  * can only be matched by its path, so the comparison degrades instead of
@@ -105,7 +95,7 @@ export function findWorkspace(ctx: HostContext, needle: string): WorkspaceSummar
 }
 
 /**
- * The workspace a session belongs to.
+ * The workspace a session belongs to, and how that answer was obtained.
  *
  * The host exposes no explicit "this session belongs to that workspace" field —
  * neither the listing row nor the session header carries one — so ownership can
@@ -118,12 +108,14 @@ export function findWorkspace(ctx: HostContext, needle: string): WorkspaceSummar
  * only a durable naming coincidence. The registry lists a parent workspace
  * before its nested ones and a parent's path also contains the child's
  * sessions, which is why the deepest candidate is taken. Only when neither rule
- * matches is the session ungrouped.
+ * matches is the session ungrouped. The answer carries which rule fired: the
+ * path rule keeps naming a group after the session left it, so the name alone
+ * cannot distinguish membership from coincidence.
  */
 export function workspaceForSession(
   item: SessionSummary,
   workspaces: readonly WorkspaceSummary[],
-): WorkspaceSummary | undefined {
+): WorkspaceResolution {
   const id = sessionIdOf(item)
   if (id !== '') {
     const registered = deepest(
@@ -131,10 +123,14 @@ export function workspaceForSession(
         (workspace) => Array.isArray(workspace.sessionIds) && workspace.sessionIds.includes(id),
       ),
     )
-    if (registered !== undefined) return registered
+    if (registered !== undefined) {
+      return { workspace: registered, attribution: WorkspaceAttribution.Registered }
+    }
   }
 
-  return deepestContaining(cwdKey(sessionCwd(item)), workspaces)
+  const inferred = deepestContaining(cwdKey(sessionCwd(item)), workspaces)
+  if (inferred === undefined) return { workspace: null, attribution: WorkspaceAttribution.None }
+  return { workspace: inferred, attribution: WorkspaceAttribution.Inferred }
 }
 
 /**

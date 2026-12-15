@@ -183,7 +183,9 @@ describe('session_list', () => {
       /s1\s+Fix login bug\s+Alpha Workspace\s+.*\s+running\s+deepseek-chat\s+-\s+-\s+\d{4}-\d{2}-\d{2} \d{2}:\d{2}/,
     )
     assert.match(text, /s2\s+Beta scratch\s+-\s+.*\s+blank\s+deepseek-reasoner\s+-\s+-/)
-    assert.match(text, /s3\s+Docs update\s+Alpha Workspace\s+.*\s+idle\s+-\s+-\s+-/)
+    // s3 is not registered in the workspace: its name comes from the path, and
+    // the cell says so.
+    assert.match(text, /s3\s+Docs update\s+Alpha Workspace \(推断\)\s+.*\s+idle\s+-\s+-\s+-/)
     assert.match(text, /共 3 个会话（显示 3 个）$/)
   })
 
@@ -237,6 +239,37 @@ describe('session_list', () => {
     // Grouping is enrichment: the listing still renders, with `-` as workspace.
     assert.match(text, /s1\s+Fix login bug\s+-\s+/)
     assert.match(text, /共 3 个会话（显示 3 个）$/)
+  })
+
+  // --- workspace attribution column -----------------------------------------
+
+  test('the WORKSPACE column marks a name that only the containing path produced', async () => {
+    const text = await runList({})
+
+    // s1 is registered in the workspace; s3 only lives under its path; s2 lives
+    // outside every workspace.
+    assert.match(text, /^s1\s+Fix login bug\s+Alpha Workspace\s+\S/m)
+    assert.match(text, /^s3\s+Docs update\s+Alpha Workspace \(推断\)\s+\S/m)
+    assert.match(text, /^s2\s+Beta scratch\s+-\s+\S/m)
+  })
+
+  test('a successful attach removes the inference marker', async () => {
+    // Same cwd, same workspace path — only the registration differs, which is
+    // exactly the change `session_update workspace: <id>` makes.
+    const before = await runList({ cwd: alphaSubDir }, createCtx())
+    const after = await runList(
+      { cwd: alphaSubDir },
+      createCtx({
+        workspaceRegistry: {
+          list: () => [{ ...workspace, sessionIds: ['s1', 's3'] }],
+          archivedSessionIds: [] as string[],
+        },
+      }),
+    )
+
+    assert.match(before, /s3\s+Docs update\s+Alpha Workspace \(推断\)\s+/)
+    assert.match(after, /s3\s+Docs update\s+Alpha Workspace\s+\S/)
+    assert.doesNotMatch(after, /\(推断\)/)
   })
 
   // The host declares the cancellation signal as the second positional argument
@@ -451,7 +484,7 @@ describe('session_list', () => {
   test('session_list renders "-" for a session without a recorded model', async () => {
     const text = await runList({})
 
-    assert.match(text, /s3\s+Docs update\s+Alpha Workspace\s+.*\s+idle\s+-\s+-/)
+    assert.match(text, /s3\s+Docs update\s+Alpha Workspace \(推断\)\s+.*\s+idle\s+-\s+-/)
   })
 
   test('session_list renders "-" when both model choices are empty', async () => {

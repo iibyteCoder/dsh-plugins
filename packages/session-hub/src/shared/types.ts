@@ -14,6 +14,7 @@ import type {
   SessionEventKind,
   SessionStatus,
   WaitOutcome,
+  WorkspaceAttribution,
   WorkspaceMoveKind,
 } from './enums.js'
 
@@ -289,6 +290,39 @@ export interface SearchView {
   readonly hits: readonly SearchHit[]
   readonly total: number
   readonly hasMore: boolean
+}
+
+/**
+ * One workspace, as every layer passes it around.
+ *
+ * The registry reports each field as `unknown`, so this is the read-only
+ * projection a caller narrows field by field; the host's registry entities
+ * satisfy it. It lives here because it is a data model rather than a host
+ * method surface: `shared` may not import `host`, and the attribution model
+ * below needs the type. `host/contracts.ts` re-exports it, so the host-facing
+ * spelling is unchanged.
+ */
+export interface WorkspaceSummary {
+  readonly id?: unknown
+  readonly title?: unknown
+  readonly path?: unknown
+  readonly sessionIds?: unknown
+}
+
+/**
+ * A session's workspace plus how that answer was obtained.
+ *
+ * `workspace` alone cannot say whether the session is *registered* in it, and
+ * the difference is user-visible: a session moved out of a group is still
+ * covered by that group's path, so an unmarked name would claim a membership
+ * that no longer exists. `attribution` keeps the two answers apart instead of
+ * collapsing them into one name.
+ */
+export interface WorkspaceResolution {
+  /** The owning workspace, or `null` when no workspace claims this session. */
+  readonly workspace: WorkspaceSummary | null
+  /** How `workspace` was determined. */
+  readonly attribution: WorkspaceAttribution
 }
 
 /**
