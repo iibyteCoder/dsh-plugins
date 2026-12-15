@@ -2,7 +2,7 @@
 
 DeepSeek Harness（DSH）的跨会话工具插件：查看、创建、管理会话，并在会话之间**投递消息、请求处理、等待空闲、搜索内容**。
 
-以 DSH `0.3.0-rc.1` 为目标宿主版本（开发依赖与宿主版本一一对应，见「[宿主版本对应](#宿主版本对应)」），TypeScript 源码；运行时依赖只有宿主 runtime resolution 提供的 `@deepseek-ai/dsh-tools` 与 `@deepseek-ai/schemastery`。测试使用 `tsx --test`。
+以 DSH `0.3.0-rc.2` 为目标宿主版本（开发依赖与宿主版本一一对应，见「[宿主版本对应](#宿主版本对应)」），TypeScript 源码；运行时依赖只有宿主 runtime resolution 提供的 `@deepseek-ai/dsh-tools` 与 `@deepseek-ai/schemastery`。测试使用 `tsx --test`。
 
 ## 概述
 
@@ -298,16 +298,16 @@ dsh plugin --profile <name> add link:D:\myprojects\code\dsh-plugins\packages\ses
 
 插件的 `devDependencies` 必须与**当前运行的宿主**处在同一套版本上，否则 `pnpm check` 校验的是比运行时更旧的类型：宿主 API 变了（例如 0.3 把模型目录从 `sessionController.modelCatalog()` 搬到 `modelController.catalog()`）编译期不会报，只有对着宿主真实源码比对（下文第 3 步的 `check:contracts`）才会暴露。
 
-当前开发依赖（`packages/session-hub/package.json`）与本项目测过的宿主 DSH `0.3.0-rc.1` 的对应关系：
+当前开发依赖（`packages/session-hub/package.json`）与本项目测过的宿主 DSH `0.3.0-rc.2` 的对应关系：
 
-| 包 | `devDependencies` | 宿主 `0.3.0-rc.1` 内的实际版本 | 本插件用到的符号 |
+| 包 | `devDependencies` | 宿主 `0.3.0-rc.2` 内的实际版本 | 本插件用到的符号 |
 | --- | --- | --- | --- |
 | `@deepseek-ai/cordis` | `~4.2.0` | `4.2.0` | `Context`、`Volatile` |
 | `@deepseek-ai/schemastery` | `3.20.0` | `3.20.0` | `z`（运行时 import） |
-| `@deepseek-ai/dsh-tools` | `0.3.0-rc.1` | `0.3.0-rc.1` | `defineTool`（运行时 import）、`InferArgs`、`ToolDefinition`、`ToolRunContext`、`ParameterSchemaSpec`、`ParameterPropertySpec` |
-| `@deepseek-ai/dsh-agent` | `0.3.0-rc.1` | `0.3.0-rc.1` | `AgentStatus` |
-| `@deepseek-ai/dsh-llm` | `0.3.0-rc.1` | `0.3.0-rc.1` | `ContentBlock` |
-| `@deepseek-ai/dsh-session` | `0.3.0-rc.1` | `0.3.0-rc.1` | 源码目前未直接 import；保留它把宿主会话包锁在同一版本上 |
+| `@deepseek-ai/dsh-tools` | `0.3.0-rc.2` | `0.3.0-rc.2` | `defineTool`（运行时 import）、`InferArgs`、`ToolDefinition`、`ToolRunContext`、`ParameterSchemaSpec`、`ParameterPropertySpec` |
+| `@deepseek-ai/dsh-agent` | `0.3.0-rc.2` | `0.3.0-rc.2` | `AgentStatus` |
+| `@deepseek-ai/dsh-llm` | `0.3.0-rc.2` | `0.3.0-rc.2` | `ContentBlock` |
+| `@deepseek-ai/dsh-session` | `0.3.0-rc.2` | `0.3.0-rc.2` | 源码目前未直接 import；保留它把宿主会话包锁在同一版本上 |
 
 宿主里的实际版本不需要重启就能读到：安装目录的 `app.asar` 内，`dsh/node_modules/@deepseek-ai/<pkg>/package.json` 的 `version` 就是运行时版本，`dsh/package.json` 是宿主 runtime 自身的版本。`pnpm check:contracts` 的 `Dependency alignment` 表读的就是这两处，把上表逐包对齐（`OK` / `DRIFT` / `BREAKING`）。
 
@@ -320,7 +320,7 @@ dsh plugin --profile <name> add link:D:\myprojects\code\dsh-plugins\packages\ses
 
 两层检查不可互相替代：`tsc` 只认 `devDependencies` 里的声明文件，`contracts.ts` 里手写的服务形态（`ctx.get('...')` 的返回值）是运行时事实，只有 `check:contracts` 会去读 `app.asar` 里的宿主源码比对。
 
-预发布版本请写精确版本（`0.3.0-rc.1`）或与宿主同一档的 `~`（cordis 的 `~4.2.0`），不要用 `^`：rc 之间也会有破坏性改动，`^` 可能装到与宿主不同的 rc。
+预发布版本请写精确版本（`0.3.0-rc.2`）或与宿主同一档的 `~`（cordis 的 `~4.2.0`），不要用 `^`：rc 之间也会有破坏性改动，`^` 可能装到与宿主不同的 rc。
 
 ## 已知限制
 
