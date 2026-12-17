@@ -113,19 +113,25 @@ interface RailItemProps {
 const CLEAR_ALL = (): ReadonlyMap<string, unknown> => new Map<string, unknown>()
 
 /**
- * Append the section's stylesheet to the document once.
+ * Ensure the section's stylesheet is in the document and up to date.
  *
- * A `.css` import is not an option (the build has no CSS pipeline), and a `<style>`
- * element rendered inside the section would be re-created on every remount; one
- * element under a fixed id keeps the rules alive for the life of the page.
+ * A `.css` import is not an option (the build has no CSS pipeline), and a
+ * `<style>` element rendered inside the section would be re-created on every
+ * remount; one element under a fixed id keeps the rules alive for the life of
+ * the page. The element is reused when one is already present, but its text is
+ * re-synced from this module on every mount: after a client-HMR module swap
+ * the previous build's `<style>` is still in the head, and leaving it in place
+ * would style the new markup with a stale stylesheet.
  */
 function useStylesheet(): void {
   useEffect(() => {
-    if (document.getElementById(STYLE_ELEMENT_ID) !== null) return
-    const element = document.createElement('style')
-    element.id = STYLE_ELEMENT_ID
-    element.textContent = CONFIG_STYLESHEET
-    document.head.appendChild(element)
+    let element = document.getElementById(STYLE_ELEMENT_ID) as HTMLStyleElement | null
+    if (element === null) {
+      element = document.createElement('style')
+      element.id = STYLE_ELEMENT_ID
+      document.head.appendChild(element)
+    }
+    if (element.textContent !== CONFIG_STYLESHEET) element.textContent = CONFIG_STYLESHEET
   }, [])
 }
 

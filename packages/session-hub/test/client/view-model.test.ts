@@ -641,4 +641,13 @@ describe('stylesheet', () => {
     assert.ok(groupSource.includes('GroupIcon'), 'ConfigGroup should render the group icon')
     assert.equal(groupSource.includes('▶'), false, 'ConfigGroup should not use a text chevron')
   })
+
+  test('an existing stylesheet element is re-synced, not skipped, after a hot swap', () => {
+    const source = readFileSync(new URL('../../src/client/ui/ConfigPanel.tsx', import.meta.url), 'utf8')
+
+    assert.ok(
+      source.includes('element.textContent !== CONFIG_STYLESHEET'),
+      'mounting must refresh an existing <style> element to the current stylesheet',
+    )
+  })
 })
