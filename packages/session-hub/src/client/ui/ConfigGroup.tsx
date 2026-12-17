@@ -1,12 +1,13 @@
 /**
- * The detail panel of one configuration group.
+ * The detail panel of one configuration group — the right pane of the console.
  *
- * The page keeps a rail of the eleven groups; the panels of all of them are
- * rendered into one grid cell and this component receives `active` to say
- * whether it is the visible one (see `styles.ts` for why they are stacked).
- * It renders the accent icon tile, Chinese title, mono tool id, a change
- * badge and a disabled tag, the description, a "reset this group" action, and
- * the field rows.
+ * It renders the accent icon tile, Chinese title, mono tool id, a change badge
+ * and a disabled tag, the description, a "reset this group" action, the
+ * disabled-tool note when the tool is switched off, and the field rows.
+ *
+ * The tool's `enabled` leaf is not rendered here: its single control is the
+ * switch on the rail, so `detailFieldsOf` leaves it out. The panel header is
+ * fixed; only the field list scrolls (inside the console's fixed height).
  *
  * Each field row is a label row (Chinese label · mono code key · optional
  * "已改" tag), a hint (what the field does plus its default and, for numbers,
@@ -27,6 +28,7 @@ import { CONFIG_CLASS } from './styles.js'
 import {
   CONFIG_COPY,
   changeCount,
+  detailFieldsOf,
   fieldHint,
   groupChangeLabel,
   groupDisabled,
@@ -36,6 +38,9 @@ import {
 import { FieldControl } from './FieldControl.tsx'
 import { GroupIcon } from './GroupIcon.tsx'
 
+/** Edge length of the panel header's icon tile glyph. */
+const PANEL_ICON_SIZE = 21
+
 /** What one group panel needs from the page. */
 export interface ConfigGroupProps {
   /** The group to render. */
@@ -44,14 +49,6 @@ export interface ConfigGroupProps {
   readonly draft: ReadonlyMap<string, unknown>
   /** Whether every control refuses input (read-only document, or a save in flight). */
   readonly disabled: boolean
-  /**
-   * Whether this group is the one the rail has selected.
-   *
-   * Every group panel stays mounted in the same grid cell so the column's
-   * height is the tallest panel's and never jumps on a switch; this flag only
-   * toggles which panel is visible and interactive.
-   */
-  readonly active: boolean
   /** Report one field's new value. */
   readonly onFieldChange: (path: readonly string[], value: unknown) => void
   /** Reset this group's section to the inherited values. */
@@ -157,26 +154,22 @@ function GroupField({ field, draft, disabled, onFieldChange }: GroupFieldProps):
 }
 
 /**
- * Render the selected group's detail panel.
+ * Render one group's detail panel.
  * @param props - the group, the draft, and the two actions.
  * @returns the panel card.
  */
 export function ConfigGroup(props: ConfigGroupProps): ReactElement {
-  const { group, draft, disabled, active, onFieldChange, onReset } = props
+  const { group, draft, disabled, onFieldChange, onReset } = props
   const changed = changeCount(group.fields, draft)
   const badge = groupChangeLabel(changed)
   const switchedOff = groupDisabled(group, draft)
+  const fields = detailFieldsOf(group)
 
   return (
-    <section
-      className={CONFIG_CLASS.panel}
-      data-active={active ? 'true' : 'false'}
-      aria-hidden={active ? undefined : 'true'}
-      aria-label={group.title}
-    >
+    <section className={CONFIG_CLASS.panel} aria-label={group.title}>
       <header className={CONFIG_CLASS.panelHead}>
         <span className={CONFIG_CLASS.panelIcon}>
-          <GroupIcon groupId={group.id} size={21} />
+          <GroupIcon groupId={group.id} size={PANEL_ICON_SIZE} />
         </span>
         <div className={CONFIG_CLASS.panelHeading}>
           <div className={CONFIG_CLASS.panelTitleRow}>
@@ -201,17 +194,22 @@ export function ConfigGroup(props: ConfigGroupProps): ReactElement {
           {CONFIG_COPY.resetGroup}
         </button>
       </header>
+      {switchedOff
+        ? <p className={CONFIG_CLASS.disabledNote}>{CONFIG_COPY.disabledNotice}</p>
+        : null}
       <GroupBoundary label={group.title}>
-        <div className={CONFIG_CLASS.fields}>
-          {group.fields.map((field) => (
-            <GroupField
-              key={pathKey(field.path)}
-              field={field}
-              draft={draft}
-              disabled={disabled}
-              onFieldChange={onFieldChange}
-            />
-          ))}
+        <div className={CONFIG_CLASS.fieldsWrap}>
+          <div className={CONFIG_CLASS.fields}>
+            {fields.map((field) => (
+              <GroupField
+                key={pathKey(field.path)}
+                field={field}
+                draft={draft}
+                disabled={disabled}
+                onFieldChange={onFieldChange}
+              />
+            ))}
+          </div>
         </div>
       </GroupBoundary>
     </section>

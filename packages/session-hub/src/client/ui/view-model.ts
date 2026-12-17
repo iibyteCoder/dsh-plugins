@@ -62,6 +62,18 @@ export interface ConfigCopy {
   readonly statUnsaved: string
   /** Label of the configurable-field stat chip. */
   readonly statFields: string
+  /** The rail's bulk action that stages `enabled = true` for every tool. */
+  readonly enableAll: string
+  /** The rail's bulk action that stages `enabled = false` for every tool. */
+  readonly disableAll: string
+  /** Verb in a rail switch's accessible name, e.g. "启用 列出会话". */
+  readonly enableVerb: string
+  /** Small tag on the plugin-wide group's rail row (it is not a tool). */
+  readonly globalTag: string
+  /** Note above the fields while the selected tool is switched off. */
+  readonly disabledNotice: string
+  /** Transient confirmation after a save lands. */
+  readonly saved: string
   /** One-liner for a `summary` view. */
   readonly summary: string
   /** Rendered while the first snapshot is on its way. */
@@ -112,6 +124,12 @@ export const CONFIG_COPY: ConfigCopy = {
   statEnabled: '已启用',
   statUnsaved: '项未保存',
   statFields: '项可配',
+  enableAll: '全部启用',
+  disableAll: '全部停用',
+  enableVerb: '启用',
+  globalTag: '全局',
+  disabledNotice: '该工具已停用，打开左栏开关并保存后这些设置才会生效。',
+  saved: '✓ 已保存',
   summary: '跨会话工具与会话策略的配置，在插件详情页里编辑。',
   loading: '配置加载中…',
   unavailable: '配置服务不可用',
@@ -176,6 +194,15 @@ export interface ConfigStats {
 }
 
 /**
+ * Whether a group is one of the ten tools (the plugin-wide group is not a tool).
+ * @param group - the group to classify.
+ * @returns false only for the plugin-wide group.
+ */
+export function isToolGroup(group: FieldGroup): boolean {
+  return group.id !== GLOBAL_GROUP_ID
+}
+
+/**
  * Count the hero band's stats.
  *
  * A tool counts as enabled unless its `enabled` leaf reads false right now —
@@ -196,7 +223,7 @@ export function configStats(
   let fields = 0
   for (const group of groups) {
     fields += group.fields.length
-    if (group.id === GLOBAL_GROUP_ID) continue
+    if (!isToolGroup(group)) continue
     tools += 1
     if (!groupDisabled(group, draft)) enabled += 1
   }
@@ -240,6 +267,71 @@ export function groupDisabled(group: FieldGroup, draft: ReadonlyMap<string, unkn
     return !toggleValue(stagedValue(field, draft))
   }
   return false
+}
+
+/**
+ * The `enabled` leaf of a group: the one leaf the rail renders as a switch.
+ *
+ * The detail panel does not repeat it — the rail switch is the single control
+ * for a tool's enabled state — so this lookup is what tells the rail which leaf
+ * to stage and what tells the panel which leaf to leave out.
+ *
+ * @param group - the group to inspect.
+ * @returns the leaf whose key is `enabled`, or `undefined` for the plugin-wide group.
+ */
+export function enabledFieldOf(group: FieldGroup): FieldDescriptor | undefined {
+  return group.fields.find((field) => field.key === PolicyField.Enabled)
+}
+
+/**
+ * Every tool's `enabled` leaf, in page order — the targets of the rail's
+ * "全部启用" / "全部停用" bulk actions.
+ * @param groups - the groups the page renders.
+ * @returns the enabled leaves; the plugin-wide group contributes none.
+ */
+export function enabledFields(groups: readonly FieldGroup[]): readonly FieldDescriptor[] {
+  const fields: FieldDescriptor[] = []
+  for (const group of groups) {
+    const field = enabledFieldOf(group)
+    if (field !== undefined) fields.push(field)
+  }
+  return fields
+}
+
+/**
+ * The leaves the detail panel renders for a group: every leaf except the tool's
+ * `enabled` leaf, whose single control is the rail switch.
+ * @param group - the group to inspect.
+ * @returns the group's visible leaves, in page order.
+ */
+export function detailFieldsOf(group: FieldGroup): readonly FieldDescriptor[] {
+  return group.fields.filter((field) => field.key !== PolicyField.Enabled)
+}
+
+/**
+ * Stage the rail's bulk switch: set (or clear) `enabled` on every tool at once.
+ *
+ * A leaf already at the requested value is left out of the draft (or dropped
+ * from it), so "全部启用" on an almost-enabled set stages exactly the one real
+ * change and a second click on the same action stages nothing.
+ *
+ * @param groups - the groups the page renders.
+ * @param draft - the current draft, keyed by `pathKey`.
+ * @param enabled - the value to stage for every tool's `enabled` leaf.
+ * @returns a new draft.
+ */
+export function withAllEnabled(
+  groups: readonly FieldGroup[],
+  draft: ReadonlyMap<string, unknown>,
+  enabled: boolean,
+): ReadonlyMap<string, unknown> {
+  const next = new Map(draft)
+  for (const field of enabledFields(groups)) {
+    const key = pathKey(field.path)
+    if (toggleValue(field.value) === enabled) next.delete(key)
+    else next.set(key, enabled)
+  }
+  return next
 }
 
 /**

@@ -35,11 +35,15 @@ import {
   changeCount,
   configFrame,
   configStats,
+  detailFieldsOf,
+  enabledFieldOf,
+  enabledFields,
   fieldHint,
   fieldsFor,
   groupChangeLabel,
   groupDisabled,
   isFieldStaged,
+  isToolGroup,
   leavesOf,
   listAppended,
   listRows,
@@ -52,6 +56,7 @@ import {
   stagedValue,
   textValue,
   toggleValue,
+  withAllEnabled,
   withoutGroup,
 } from '../../src/client/ui/view-model.js'
 import { mockConfigSchema } from './fixture.js'
@@ -254,6 +259,64 @@ describe('hero stats', () => {
   })
 })
 
+describe('rail switches', () => {
+  const groups = fieldsFor(normalizeSchemaNode(mockConfigSchema()), snapshotOf({}))
+
+  test('a tool group carries its enabled leaf; the plugin-wide group has none', () => {
+    const list = groups.find((group) => group.id === 'session_list')
+    const general = groups.find((group) => group.id === GLOBAL_GROUP_ID)
+
+    assert.ok(list !== undefined && general !== undefined)
+    const enabled = enabledFieldOf(list)
+    assert.ok(enabled !== undefined)
+    assert.equal(enabled.key, 'enabled')
+    assert.deepEqual(enabled.path, ['tools', 'session_list', 'enabled'])
+    assert.equal(enabledFieldOf(general), undefined)
+  })
+
+  test('every tool has exactly one enabled leaf, and only tools are tools', () => {
+    const fields = enabledFields(groups)
+
+    assert.equal(fields.length, 10)
+    assert.equal(fields.every((field) => field.key === 'enabled'), true)
+    assert.equal(new Set(fields.map((field) => field.path[1])).size, 10)
+    assert.equal(groups.filter(isToolGroup).length, 10)
+    assert.equal(groups.filter((group) => !isToolGroup(group)).length, 1)
+  })
+
+  test('the detail panel leaves the enabled leaf out; the global group keeps every leaf', () => {
+    const list = groups.find((group) => group.id === 'session_list')
+    const general = groups.find((group) => group.id === GLOBAL_GROUP_ID)
+
+    assert.ok(list !== undefined && general !== undefined)
+    const shown = detailFieldsOf(list)
+    assert.equal(shown.length, list.fields.length - 1)
+    assert.equal(shown.some((field) => field.key === 'enabled'), false)
+    assert.deepEqual(detailFieldsOf(general).map((field) => field.key), general.fields.map((field) => field.key))
+  })
+
+  test('全部停用 stages all ten switches; 全部启用 clears them again', () => {
+    const off = withAllEnabled(groups, new Map(), false)
+
+    assert.equal(off.size, 10)
+    assert.equal(changeCount(leavesOf(groups), off), 10)
+
+    const back = withAllEnabled(groups, off, true)
+    assert.equal(back.size, 0)
+    assert.equal(changeCount(leavesOf(groups), back), 0)
+  })
+
+  test('全部启用 stages only the tools that are actually off', () => {
+    const oneOff = snapshotOf({ tools: { session_search: { enabled: false } } })
+    const withOneOff = fieldsFor(normalizeSchemaNode(mockConfigSchema()), oneOff)
+    const draft = withAllEnabled(withOneOff, new Map(), true)
+
+    assert.equal(draft.size, 1)
+    assert.equal(draft.get(pathKey(['tools', 'session_search', 'enabled'])), true)
+    assert.equal(changeCount(leavesOf(withOneOff), draft), 1)
+  })
+})
+
 describe('section copy', () => {
   test('a group badge appears only once that group is edited', () => {
     assert.equal(groupChangeLabel(0), undefined)
@@ -285,6 +348,12 @@ describe('section copy', () => {
     assert.equal(CONFIG_COPY.statEnabled, '已启用')
     assert.equal(CONFIG_COPY.statUnsaved, '项未保存')
     assert.equal(CONFIG_COPY.statFields, '项可配')
+    assert.equal(CONFIG_COPY.enableAll, '全部启用')
+    assert.equal(CONFIG_COPY.disableAll, '全部停用')
+    assert.equal(CONFIG_COPY.enableVerb, '启用')
+    assert.equal(CONFIG_COPY.globalTag, '全局')
+    assert.equal(CONFIG_COPY.disabledNotice, '该工具已停用，打开左栏开关并保存后这些设置才会生效。')
+    assert.equal(CONFIG_COPY.saved, '✓ 已保存')
     assert.equal(CONFIG_COPY.save, '保存')
     assert.equal(CONFIG_COPY.resetAll, '重置全部')
     assert.equal(CONFIG_COPY.resetGroup, '重置本组')
@@ -625,11 +694,11 @@ describe('stylesheet', () => {
 
   test('the console keeps the Host proportions for cards, controls and the switch', () => {
     assert.ok(CONFIG_STYLESHEET.includes('border-radius: 20px'), 'hero radius')
-    assert.ok(CONFIG_STYLESHEET.includes('border-radius: 18px'), 'rail / panel radius')
+    assert.ok(CONFIG_STYLESHEET.includes('border-radius: 18px'), 'console radius')
     assert.ok(CONFIG_STYLESHEET.includes('height: 36px'), 'input / button height')
     assert.ok(CONFIG_STYLESHEET.includes('min-width: 200px'), 'control column width')
-    assert.ok(CONFIG_STYLESHEET.includes('width: 40px'), 'switch width')
-    assert.ok(CONFIG_STYLESHEET.includes('height: 24px'), 'switch height')
+    assert.ok(CONFIG_STYLESHEET.includes('width: 36px'), 'switch width')
+    assert.ok(CONFIG_STYLESHEET.includes('height: 20px'), 'switch height')
     assert.ok(CONFIG_STYLESHEET.includes('translateX(16px)'), 'switch thumb travel')
   })
 
@@ -651,13 +720,24 @@ describe('stylesheet', () => {
     )
   })
 
-  test('all panels share one grid cell so switching groups never changes the page height', () => {
-    const source = readFileSync(new URL('../../src/client/ui/ConfigPanel.tsx', import.meta.url), 'utf8')
+  test('the rail and the panel share one fixed-height card, with no sticky pane', () => {
+    assert.ok(CONFIG_STYLESHEET.includes('grid-template-columns: 252px minmax(0, 1fr)'), 'console columns')
+    assert.ok(CONFIG_STYLESHEET.includes('height: clamp(560px, 66vh, 640px)'), 'console height')
+    assert.ok(CONFIG_STYLESHEET.includes('overflow-y: auto'), 'the field list scrolls inside the card')
+    assert.equal(CONFIG_STYLESHEET.includes('position: sticky'), false, 'nothing sticks to the viewport')
+    assert.equal(CONFIG_STYLESHEET.includes('data-active'), false, 'panels are not stacked any more')
+  })
 
-    assert.ok(CONFIG_STYLESHEET.includes('grid-area: 1 / 1'), 'panels must stack in one grid cell')
-    assert.ok(CONFIG_STYLESHEET.includes("data-active='true'"), 'visibility is driven by data-active')
-    assert.ok(CONFIG_STYLESHEET.includes('visibility: hidden'), 'inactive panels keep their cell but are hidden')
-    assert.ok(source.includes('CONFIG_CLASS.panels'), 'the panel column renders the stacked-panel wrapper')
-    assert.ok(source.includes('groups.map((group) => ('), 'every group panel is rendered, not only the selected one')
+  test('the rail pins the plugin-wide group in a footer and keeps a switch in each tool row', () => {
+    const railSource = readFileSync(new URL('../../src/client/ui/ToolRail.tsx', import.meta.url), 'utf8')
+    const switchSource = readFileSync(new URL('../../src/client/ui/Switch.tsx', import.meta.url), 'utf8')
+    const panelSource = readFileSync(new URL('../../src/client/ui/ConfigPanel.tsx', import.meta.url), 'utf8')
+
+    assert.ok(railSource.includes('CONFIG_CLASS.railList'), 'the ten tools live in the scrolling list')
+    assert.ok(railSource.includes('CONFIG_CLASS.railFoot'), 'the plugin-wide group lives in the pinned footer')
+    assert.ok(railSource.includes('<Switch'), 'each tool row renders a switch')
+    assert.ok(switchSource.includes('role="switch"'), 'the shared switch carries the switch role')
+    assert.ok(panelSource.includes('<ToolRail'), 'the page renders the rail component')
+    assert.ok(panelSource.includes('key={selected.id}'), 'switching tools remounts the panel so its scroll starts at the top')
   })
 })

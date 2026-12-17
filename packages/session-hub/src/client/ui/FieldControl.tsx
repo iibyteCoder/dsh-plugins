@@ -16,6 +16,7 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { FieldControlKind, type FieldDescriptor } from '../model/field-model.js'
 import { CONFIG_CLASS } from './styles.js'
+import { Switch } from './Switch.tsx'
 import {
   CONFIG_COPY,
   listAppended,
@@ -56,25 +57,18 @@ export function FieldControl(props: FieldControlProps): ReactElement {
 }
 
 /**
- * A two-state switch, keyed off `aria-checked` so the visual state and the state
- * assistive technology reads cannot disagree.
+ * A boolean field: the shared switch.
  * @param props - the boolean field.
  * @returns the switch.
  */
 function ToggleControl({ field, value, disabled, onChange }: FieldControlProps): ReactElement {
-  const checked = toggleValue(value)
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={field.label}
+    <Switch
+      checked={toggleValue(value)}
+      label={field.label}
       disabled={disabled}
-      className={CONFIG_CLASS.switch}
-      onClick={() => { onChange(!checked) }}
-    >
-      <span className={CONFIG_CLASS.thumb} />
-    </button>
+      onChange={(next) => { onChange(next) }}
+    />
   )
 }
 

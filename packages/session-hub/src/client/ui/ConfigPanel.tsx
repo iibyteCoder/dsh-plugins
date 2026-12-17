@@ -7,35 +7,32 @@
  * ConfigPanel        owner props + the gateway the entry injects
  * ├─ summary view    one line, for slots that ask for it
  * ├─ no gateway      the unavailable line (a deployment without settings)
- * └─ ConfigSection   the console: hero band, tool rail, detail panel, notice
+ * └─ ConfigSection   the console page: hero band, console card, notice bar
  *    ├─ hero         eyebrow · title · subtitle · stat chips · 重置全部 · 保存
- *    ├─ rail         the 11 groups: icon, title, mono id, change count, enabled dot
- *    ├─ panels       all 11 ConfigGroups stacked in one grid cell; `active` toggles visibility
- *    │  └─ FieldControl × the active group's leaves (54 across the page: 47 tool + 7 global)
+ *    ├─ console      one fixed-height card, two panes
+ *    │  ├─ ToolRail  the ten tools (switch per row) + pinned 全局设置 footer
+ *    │  └─ ConfigGroup  the selected group's panel (only its field list scrolls)
  *    └─ notice bar   what a failed save means, and the reload that fixes it
  * ```
  *
- * The page is a small console rather than one long form: the hero band carries
- * the title, the one-sentence subtitle, four stat chips (tools / enabled /
- * unsaved / configurable fields) and the action pair; below it the user picks a
- * group on the left rail and edits that group in the panel on the right. The
- * selection is local UI state — switching groups never changes the draft, which
- * is keyed by field path, so edits staged under one group survive a visit to
- * another.
+ * The console is what keeps the page still: both panes share one height
+ * (`clamp(560px, 66vh, 640px)`), and the right pane's field list scrolls inside
+ * the card rather than growing it, so switching tools never changes the page
+ * height. Nothing sticks to the viewport — the page scrolls the whole card as
+ * one block.
  *
- * ## Why every panel stays mounted
+ * The selection is local UI state. Switching groups never changes the draft,
+ * which is keyed by field path, so edits staged under one group survive a visit
+ * to another; `key={selected.id}` remounts the panel so its field list starts
+ * at the top for the new group.
  *
- * The groups have different field counts and therefore different heights. If
- * only the selected panel were rendered, switching groups would resize the
- * right column and make the page jump under the pointer. All panels are
- * rendered into the same grid cell instead: the cell is as tall as the tallest
- * group at all times, and a switch only flips `data-active` (visibility). The
- * hidden panels are out of the tab order and the accessibility tree.
+ * ## One control for `enabled`
  *
- * The plugin-wide group (`general`) sits after a hairline at the bottom of the
- * rail and has no enabled dot. A group's rail dot reflects the value its
- * `enabled` switch shows right now (staged wins over in-effect), and its badge
- * carries how many of its fields the draft changes.
+ * A tool's `enabled` leaf is rendered as the switch on its rail row, not as a
+ * field row in the panel (`detailFieldsOf` leaves it out). Toggling that switch
+ * and the rail's 全部启用 / 全部停用 bulk actions stage the same leaf through
+ * `withAllEnabled`; the hero's "N 已启用" chip and the panel's 已停用 tag both
+ * follow the staged value, so the page never shows two different states.
  *
  * ## Why the gateway arrives as a prop
  *
@@ -58,9 +55,9 @@
  * the revision the draft was based on. A stale revision is a *notice*, not a
  * silent overwrite: the page says the config moved and offers the reload.
  */
-import { Fragment, useEffect, useMemo, useState, useSyncExternalStore, type ReactElement } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { diffDraft, pathKey, resetGroupPlan, type MutateOp } from '../model/draft.js'
-import { GLOBAL_GROUP_ID, type FieldGroup } from '../model/field-model.js'
+import type { FieldGroup } from '../model/field-model.js'
 import type { SettingsGatewayFace } from '../transport/gateway.js'
 import {
   SaveOutcomeKind,
@@ -69,7 +66,7 @@ import {
   type SaveOutcome,
 } from '../transport/settings.js'
 import { ConfigBoundary, ConfigGroup } from './ConfigGroup.js'
-import { GroupIcon } from './GroupIcon.tsx'
+import { ToolRail } from './ToolRail.tsx'
 import { CONFIG_CLASS, CONFIG_STYLESHEET } from './styles.js'
 import {
   CONFIG_COPY,
@@ -78,14 +75,17 @@ import {
   configFrame,
   configStats,
   fieldsFor,
-  groupDisabled,
   leavesOf,
   saveNotice,
+  withAllEnabled,
   withoutGroup,
 } from './view-model.js'
 
 /** `id` of the injected stylesheet, so a second mount cannot add a duplicate. */
 const STYLE_ELEMENT_ID = 'dsh-session-hub-config-stylesheet'
+
+/** How long the "✓ 已保存" confirmation stays up after a save lands. */
+const SAVED_FLASH_MS = 1600
 
 /** What the Plugins page passes this slot entry. */
 export interface ConfigPanelProps {
@@ -104,18 +104,6 @@ export interface ConfigPanelProps {
 interface ConfigSectionProps {
   /** The gateway built from the plugin context. */
   readonly gateway: SettingsGatewayFace
-}
-
-/** What one rail item needs. */
-interface RailItemProps {
-  /** The group the item selects. */
-  readonly group: FieldGroup
-  /** Staged values keyed by `pathKey`. */
-  readonly draft: ReadonlyMap<string, unknown>
-  /** Whether this item is the selected one. */
-  readonly active: boolean
-  /** Select this group. */
-  readonly onSelect: (id: string) => void
 }
 
 /** Drop every staged edit, keeping the draft map type. */
@@ -145,38 +133,6 @@ function useStylesheet(): void {
 }
 
 /**
- * Render one rail item: icon, Chinese title, mono id, change badge and enabled
- * dot. The plugin-wide group has no enabled state, so it renders no dot.
- * @param props - the group, the draft, and the select callback.
- * @returns the rail button.
- */
-function RailItem({ group, draft, active, onSelect }: RailItemProps): ReactElement {
-  const changed = changeCount(group.fields, draft)
-  const off = groupDisabled(group, draft)
-  const isTool = group.id !== GLOBAL_GROUP_ID
-  return (
-    <button
-      type="button"
-      className={active ? `${CONFIG_CLASS.railItem} ${CONFIG_CLASS.railItemActive}` : CONFIG_CLASS.railItem}
-      aria-current={active ? 'true' : undefined}
-      onClick={() => { onSelect(group.id) }}
-    >
-      <span className={CONFIG_CLASS.railIcon}>
-        <GroupIcon groupId={group.id} size={15} />
-      </span>
-      <span className={CONFIG_CLASS.railText}>
-        <span className={CONFIG_CLASS.railTitle}>{group.title}</span>
-        <span className={CONFIG_CLASS.railId}>{group.id}</span>
-      </span>
-      {changed === 0 ? null : <span className={CONFIG_CLASS.railBadge}>{changed}</span>}
-      {isTool
-        ? <span className={off ? `${CONFIG_CLASS.railDot} ${CONFIG_CLASS.railDotOff}` : CONFIG_CLASS.railDot} aria-hidden="true" />
-        : null}
-    </button>
-  )
-}
-
-/**
  * Render the configuration section the page asks for.
  * @param props - the view and the injected gateway.
  * @returns the section.
@@ -191,8 +147,7 @@ export function ConfigPanel(props: ConfigPanelProps): ReactElement {
 }
 
 /**
- * Render the console, its hero band, the rail, the selected panel and the
- * notice bar.
+ * Render the console page: hero band, the rail + panel card, and the notice bar.
  * @param props - the gateway.
  * @returns the interactive section.
  */
@@ -203,6 +158,7 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
   const [saving, setSaving] = useState(false)
   const [outcome, setOutcome] = useState<SaveOutcome | undefined>(undefined)
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined)
+  const [saved, setSaved] = useState(false)
 
   const availability = settingsAvailability(snapshot)
   const frame = configFrame(availability)
@@ -215,6 +171,13 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
   const stats = useMemo(() => configStats(groups, draft), [groups, draft])
   const selected = groups.find((group) => group.id === selectedId) ?? groups[0]
 
+  /** Hide the "✓ 已保存" confirmation a moment after it appeared. */
+  useEffect(() => {
+    if (!saved) return undefined
+    const timer = window.setTimeout(() => { setSaved(false) }, SAVED_FLASH_MS)
+    return () => { window.clearTimeout(timer) }
+  }, [saved])
+
   /**
    * Send one batch of ops and fold its outcome back into the page.
    * @param ops - the batch to save.
@@ -225,11 +188,15 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
     clear: (current: ReadonlyMap<string, unknown>) => ReadonlyMap<string, unknown>,
   ): Promise<void> => {
     if (ops.length === 0) return
+    setSaved(false)
     setSaving(true)
     try {
       const result = await gateway.save(ops, snapshot.revision)
       setOutcome(result)
-      if (result.kind === SaveOutcomeKind.Applied) setDraft((current) => clear(current))
+      if (result.kind === SaveOutcomeKind.Applied) {
+        setDraft((current) => clear(current))
+        setSaved(true)
+      }
     } catch (error) {
       setOutcome({ kind: SaveOutcomeKind.TransportFailed, message: String(error) })
     } finally {
@@ -259,6 +226,7 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
    * alone cannot change behaviour.
    */
   const resetAll = async (): Promise<void> => {
+    setSaved(false)
     setSaving(true)
     try {
       const replaced = await gateway.replaceAll(snapshot.revision)
@@ -267,7 +235,10 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
         ? undefined
         : await gateway.save(unsetEverything, snapshot.revision))
       setOutcome(result)
-      if (result?.kind === SaveOutcomeKind.Applied) setDraft(CLEAR_ALL)
+      if (result?.kind === SaveOutcomeKind.Applied) {
+        setDraft(CLEAR_ALL)
+        setSaved(true)
+      }
     } catch (error) {
       setOutcome({ kind: SaveOutcomeKind.TransportFailed, message: String(error) })
     } finally {
@@ -286,6 +257,14 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
       next.set(pathKey(path), value)
       return next
     })
+  }
+
+  /**
+   * Stage `enabled` for every tool: the rail's 全部启用 / 全部停用.
+   * @param enabled - the value to stage for each tool's `enabled` leaf.
+   */
+  const setAllEnabled = (enabled: boolean): void => {
+    setDraft((current) => withAllEnabled(groups, current, enabled))
   }
 
   return (
@@ -375,6 +354,7 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
                     {saving ? CONFIG_COPY.saving : CONFIG_COPY.save}
                   </button>
                 </div>
+                {saved ? <span className={CONFIG_CLASS.saved} role="status">{CONFIG_COPY.saved}</span> : null}
               </div>
             </header>
 
@@ -386,42 +366,24 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
               {selected === undefined
                 ? <p className={CONFIG_CLASS.message} role="status">{CONFIG_COPY.empty}</p>
                 : (
-                  <div className={CONFIG_CLASS.layout}>
-                    <nav className={CONFIG_CLASS.rail} aria-label={CONFIG_COPY.railLabel}>
-                      <div className={CONFIG_CLASS.railLabel}>{CONFIG_COPY.railLabel}</div>
-                      {groups.map((group) => (
-                        <Fragment key={group.id}>
-                          {group.id === GLOBAL_GROUP_ID && group !== groups[0]
-                            ? <div className={CONFIG_CLASS.railSep} />
-                            : null}
-                          <RailItem
-                            group={group}
-                            draft={draft}
-                            active={group.id === selected.id}
-                            onSelect={setSelectedId}
-                          />
-                        </Fragment>
-                      ))}
-                    </nav>
-                    {/*
-                      Every panel is rendered into the same grid cell; `active`
-                      only toggles visibility. The column is therefore as tall
-                      as the tallest group at all times and switching tools
-                      never changes the page height.
-                    */}
-                    <div className={CONFIG_CLASS.panels}>
-                      {groups.map((group) => (
-                        <ConfigGroup
-                          key={group.id}
-                          group={group}
-                          draft={draft}
-                          disabled={busy}
-                          active={group.id === selected.id}
-                          onFieldChange={editField}
-                          onReset={() => { resetGroup(group) }}
-                        />
-                      ))}
-                    </div>
+                  <div className={CONFIG_CLASS.console}>
+                    <ToolRail
+                      groups={groups}
+                      selectedId={selected.id}
+                      draft={draft}
+                      disabled={busy}
+                      onSelect={setSelectedId}
+                      onEnabledChange={editField}
+                      onSetAllEnabled={setAllEnabled}
+                    />
+                    <ConfigGroup
+                      key={selected.id}
+                      group={selected}
+                      draft={draft}
+                      disabled={busy}
+                      onFieldChange={editField}
+                      onReset={() => { resetGroup(selected) }}
+                    />
                   </div>
                 )}
             </ConfigBoundary>
