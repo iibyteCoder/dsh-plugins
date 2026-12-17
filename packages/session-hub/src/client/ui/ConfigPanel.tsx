@@ -7,20 +7,26 @@
  * ConfigPanel        owner props + the gateway the entry injects
  * ├─ summary view    one line, for slots that ask for it
  * ├─ no gateway      the unavailable line (a deployment without settings)
- * └─ ConfigSection   the form: header, groups, notice bar
- *    ├─ header       title · "N 项未保存" · subtitle · 重置全部 · 保存
- *    ├─ ConfigGroup  × 11 (ten tool policies + the plugin-wide knobs)
+ * └─ ConfigSection   the console: hero band, tool rail, detail panel, notice
+ *    ├─ hero         eyebrow · title · subtitle · stat chips · 重置全部 · 保存
+ *    ├─ rail         the 11 groups: icon, title, mono id, change count, enabled dot
+ *    ├─ ConfigGroup  the selected group's panel
  *    │  └─ FieldControl × its leaves (54 across the page: 47 tool + 7 global)
  *    └─ notice bar   what a failed save means, and the reload that fixes it
  * ```
  *
- * The header is the page's hierarchy: a 16px/600 title with the unsaved marker
- * beside it, a one-sentence subtitle saying what the ten tools' settings do and
- * that saving takes effect immediately, and the action pair on the right — the
- * whole-section reset as the secondary button, save as the one primary button.
- * A read-only document keeps the same header and adds one line of copy above
- * the cards; the notice bar carries the error colour when a save is rejected,
- * conflicts, or fails on the wire.
+ * The page is a small console rather than one long form: the hero band carries
+ * the title, the one-sentence subtitle, four stat chips (tools / enabled /
+ * unsaved / configurable fields) and the action pair; below it the user picks a
+ * group on the left rail and edits that group in the panel on the right. The
+ * selection is local UI state — switching groups never changes the draft, which
+ * is keyed by field path, so edits staged under one group survive a visit to
+ * another.
+ *
+ * The plugin-wide group (`general`) sits after a hairline at the bottom of the
+ * rail and has no enabled dot. A group's rail dot reflects the value its
+ * `enabled` switch shows right now (staged wins over in-effect), and its badge
+ * carries how many of its fields the draft changes.
  *
  * ## Why the gateway arrives as a prop
  *
@@ -43,9 +49,9 @@
  * the revision the draft was based on. A stale revision is a *notice*, not a
  * silent overwrite: the page says the config moved and offers the reload.
  */
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactElement } from 'react'
+import { Fragment, useEffect, useMemo, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { diffDraft, pathKey, resetGroupPlan, type MutateOp } from '../model/draft.js'
-import type { FieldGroup } from '../model/field-model.js'
+import { GLOBAL_GROUP_ID, type FieldGroup } from '../model/field-model.js'
 import type { SettingsGatewayFace } from '../transport/gateway.js'
 import {
   SaveOutcomeKind,
@@ -54,16 +60,18 @@ import {
   type SaveOutcome,
 } from '../transport/settings.js'
 import { ConfigBoundary, ConfigGroup } from './ConfigGroup.js'
+import { GroupIcon } from './GroupIcon.tsx'
 import { CONFIG_CLASS, CONFIG_STYLESHEET } from './styles.js'
 import {
   CONFIG_COPY,
   ConfigFrame,
   changeCount,
   configFrame,
+  configStats,
   fieldsFor,
+  groupDisabled,
   leavesOf,
   saveNotice,
-  unsavedLabel,
   withoutGroup,
 } from './view-model.js'
 
@@ -89,6 +97,18 @@ interface ConfigSectionProps {
   readonly gateway: SettingsGatewayFace
 }
 
+/** What one rail item needs. */
+interface RailItemProps {
+  /** The group the item selects. */
+  readonly group: FieldGroup
+  /** Staged values keyed by `pathKey`. */
+  readonly draft: ReadonlyMap<string, unknown>
+  /** Whether this item is the selected one. */
+  readonly active: boolean
+  /** Select this group. */
+  readonly onSelect: (id: string) => void
+}
+
 /** Drop every staged edit, keeping the draft map type. */
 const CLEAR_ALL = (): ReadonlyMap<string, unknown> => new Map<string, unknown>()
 
@@ -110,6 +130,38 @@ function useStylesheet(): void {
 }
 
 /**
+ * Render one rail item: icon, Chinese title, mono id, change badge and enabled
+ * dot. The plugin-wide group has no enabled state, so it renders no dot.
+ * @param props - the group, the draft, and the select callback.
+ * @returns the rail button.
+ */
+function RailItem({ group, draft, active, onSelect }: RailItemProps): ReactElement {
+  const changed = changeCount(group.fields, draft)
+  const off = groupDisabled(group, draft)
+  const isTool = group.id !== GLOBAL_GROUP_ID
+  return (
+    <button
+      type="button"
+      className={active ? `${CONFIG_CLASS.railItem} ${CONFIG_CLASS.railItemActive}` : CONFIG_CLASS.railItem}
+      aria-current={active ? 'true' : undefined}
+      onClick={() => { onSelect(group.id) }}
+    >
+      <span className={CONFIG_CLASS.railIcon}>
+        <GroupIcon groupId={group.id} size={15} />
+      </span>
+      <span className={CONFIG_CLASS.railText}>
+        <span className={CONFIG_CLASS.railTitle}>{group.title}</span>
+        <span className={CONFIG_CLASS.railId}>{group.id}</span>
+      </span>
+      {changed === 0 ? null : <span className={CONFIG_CLASS.railBadge}>{changed}</span>}
+      {isTool
+        ? <span className={off ? `${CONFIG_CLASS.railDot} ${CONFIG_CLASS.railDotOff}` : CONFIG_CLASS.railDot} aria-hidden="true" />
+        : null}
+    </button>
+  )
+}
+
+/**
  * Render the configuration section the page asks for.
  * @param props - the view and the injected gateway.
  * @returns the section.
@@ -124,7 +176,8 @@ export function ConfigPanel(props: ConfigPanelProps): ReactElement {
 }
 
 /**
- * Render the form, its header, and its notice bar.
+ * Render the console, its hero band, the rail, the selected panel and the
+ * notice bar.
  * @param props - the gateway.
  * @returns the interactive section.
  */
@@ -134,6 +187,7 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
   const [draft, setDraft] = useState<ReadonlyMap<string, unknown>>(CLEAR_ALL)
   const [saving, setSaving] = useState(false)
   const [outcome, setOutcome] = useState<SaveOutcome | undefined>(undefined)
+  const [selectedId, setSelectedId] = useState<string | undefined>(undefined)
 
   const availability = settingsAvailability(snapshot)
   const frame = configFrame(availability)
@@ -141,9 +195,10 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
   const groups = useMemo(() => fieldsFor(schema, snapshot), [schema, snapshot])
   const leaves = useMemo(() => leavesOf(groups), [groups])
   const changed = changeCount(leaves, draft)
-  const unsaved = unsavedLabel(changed)
   const busy = saving || availability !== SettingsAvailability.Editable
   const notice = outcome === undefined ? undefined : saveNotice(outcome)
+  const stats = useMemo(() => configStats(groups, draft), [groups, draft])
+  const selected = groups.find((group) => group.id === selectedId) ?? groups[0]
 
   /**
    * Send one batch of ops and fold its outcome back into the page.
@@ -221,13 +276,22 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
   return (
     <div className={CONFIG_CLASS.root} data-session-hub-config={frame}>
       {frame === ConfigFrame.Loading
-        ? <p className={CONFIG_CLASS.message} role="status">{CONFIG_COPY.loading}</p>
+        ? (
+          <header className={CONFIG_CLASS.hero}>
+            <div className={CONFIG_CLASS.heroMain}>
+              <div className={CONFIG_CLASS.eyebrow}>{CONFIG_COPY.eyebrow}</div>
+              <h3 className={CONFIG_CLASS.title}>{CONFIG_COPY.title}</h3>
+              <p className={CONFIG_CLASS.message} role="status">{CONFIG_COPY.loading}</p>
+            </div>
+          </header>
+        )
         : null}
 
       {frame === ConfigFrame.Unavailable
         ? (
-          <div className={CONFIG_CLASS.header}>
-            <div className={CONFIG_CLASS.heading}>
+          <header className={CONFIG_CLASS.hero}>
+            <div className={CONFIG_CLASS.heroMain}>
+              <div className={CONFIG_CLASS.eyebrow}>{CONFIG_COPY.eyebrow}</div>
               <h3 className={CONFIG_CLASS.title}>{CONFIG_COPY.title}</h3>
               <p className={CONFIG_CLASS.message} role="status">
                 {snapshot.error === undefined
@@ -235,70 +299,102 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
                   : `${CONFIG_COPY.unavailable}：${snapshot.error}`}
               </p>
             </div>
-            <div className={CONFIG_CLASS.actions}>
-              <button
-                type="button"
-                className={CONFIG_CLASS.button}
-                onClick={() => { gateway.reload() }}
-              >
-                {CONFIG_COPY.reload}
-              </button>
+            <div className={CONFIG_CLASS.heroActions}>
+              <div className={CONFIG_CLASS.actions}>
+                <button
+                  type="button"
+                  className={CONFIG_CLASS.button}
+                  onClick={() => { gateway.reload() }}
+                >
+                  {CONFIG_COPY.reload}
+                </button>
+              </div>
             </div>
-          </div>
+          </header>
         )
         : null}
 
       {frame === ConfigFrame.Form
         ? (
           <>
-            <div className={CONFIG_CLASS.header}>
-              <div className={CONFIG_CLASS.heading}>
-                <div className={CONFIG_CLASS.titleRow}>
-                  <h3 className={CONFIG_CLASS.title}>{CONFIG_COPY.title}</h3>
-                  {unsaved === undefined ? null : <span className={CONFIG_CLASS.meta}>{unsaved}</span>}
-                </div>
+            <header className={CONFIG_CLASS.hero}>
+              <div className={CONFIG_CLASS.heroMain}>
+                <div className={CONFIG_CLASS.eyebrow}>{CONFIG_COPY.eyebrow}</div>
+                <h3 className={CONFIG_CLASS.title}>{CONFIG_COPY.title}</h3>
                 <p className={CONFIG_CLASS.subtitle}>{CONFIG_COPY.subtitle}</p>
+                <div className={CONFIG_CLASS.stats}>
+                  <span className={`${CONFIG_CLASS.stat} ${CONFIG_CLASS.statAccent}`}>
+                    <b>{stats.tools}</b>
+                    <span>{CONFIG_COPY.statTools}</span>
+                  </span>
+                  <span className={CONFIG_CLASS.stat}>
+                    <b>{stats.enabled}</b>
+                    <span>{CONFIG_COPY.statEnabled}</span>
+                  </span>
+                  <span className={changed === 0 ? CONFIG_CLASS.stat : `${CONFIG_CLASS.stat} ${CONFIG_CLASS.statAccent}`}>
+                    <b>{changed}</b>
+                    <span>{CONFIG_COPY.statUnsaved}</span>
+                  </span>
+                  <span className={CONFIG_CLASS.stat}>
+                    <b>{stats.fields}</b>
+                    <span>{CONFIG_COPY.statFields}</span>
+                  </span>
+                </div>
               </div>
-              <div className={CONFIG_CLASS.actions}>
-                <button
-                  type="button"
-                  className={CONFIG_CLASS.button}
-                  disabled={busy}
-                  onClick={() => { void resetAll() }}
-                >
-                  {CONFIG_COPY.resetAll}
-                </button>
-                <button
-                  type="button"
-                  className={`${CONFIG_CLASS.button} ${CONFIG_CLASS.buttonPrimary}`}
-                  disabled={busy || changed === 0}
-                  onClick={saveEdits}
-                >
-                  {saving ? CONFIG_COPY.saving : CONFIG_COPY.save}
-                </button>
+              <div className={CONFIG_CLASS.heroActions}>
+                <div className={CONFIG_CLASS.actions}>
+                  <button
+                    type="button"
+                    className={CONFIG_CLASS.button}
+                    disabled={busy}
+                    onClick={() => { void resetAll() }}
+                  >
+                    {CONFIG_COPY.resetAll}
+                  </button>
+                  <button
+                    type="button"
+                    className={`${CONFIG_CLASS.button} ${CONFIG_CLASS.buttonPrimary}`}
+                    disabled={busy || changed === 0}
+                    onClick={saveEdits}
+                  >
+                    {saving ? CONFIG_COPY.saving : CONFIG_COPY.save}
+                  </button>
+                </div>
               </div>
-            </div>
+            </header>
 
             {availability === SettingsAvailability.ReadOnly
               ? <p className={CONFIG_CLASS.readOnly} role="status">{CONFIG_COPY.readOnly}</p>
               : null}
 
             <ConfigBoundary label={CONFIG_COPY.title}>
-              {groups.length === 0
+              {selected === undefined
                 ? <p className={CONFIG_CLASS.message} role="status">{CONFIG_COPY.empty}</p>
                 : (
-                  <div className={CONFIG_CLASS.groups}>
-                    {groups.map((group) => (
-                      <ConfigGroup
-                        key={group.id}
-                        group={group}
-                        draft={draft}
-                        disabled={busy}
-                        defaultExpanded={false}
-                        onFieldChange={editField}
-                        onReset={() => { resetGroup(group) }}
-                      />
-                    ))}
+                  <div className={CONFIG_CLASS.layout}>
+                    <nav className={CONFIG_CLASS.rail} aria-label={CONFIG_COPY.railLabel}>
+                      <div className={CONFIG_CLASS.railLabel}>{CONFIG_COPY.railLabel}</div>
+                      {groups.map((group) => (
+                        <Fragment key={group.id}>
+                          {group.id === GLOBAL_GROUP_ID && group !== groups[0]
+                            ? <div className={CONFIG_CLASS.railSep} />
+                            : null}
+                          <RailItem
+                            group={group}
+                            draft={draft}
+                            active={group.id === selected.id}
+                            onSelect={setSelectedId}
+                          />
+                        </Fragment>
+                      ))}
+                    </nav>
+                    <ConfigGroup
+                      group={selected}
+                      draft={draft}
+                      disabled={busy}
+                      onFieldChange={editField}
+                      onReset={() => { resetGroup(selected) }}
+                    />
                   </div>
                 )}
             </ConfigBoundary>

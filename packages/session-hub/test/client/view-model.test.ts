@@ -15,7 +15,12 @@ import { readFileSync } from 'node:fs'
 import { describe, test } from 'node:test'
 
 import { pathKey } from '../../src/client/model/draft.js'
-import { FieldControlKind, type FieldDescriptor, type FieldGroup } from '../../src/client/model/field-model.js'
+import {
+  FieldControlKind,
+  GLOBAL_GROUP_ID,
+  type FieldDescriptor,
+  type FieldGroup,
+} from '../../src/client/model/field-model.js'
 import { normalizeSchemaNode, type ConfigEnumOption } from '../../src/client/model/schema-tree.js'
 import {
   SaveOutcomeKind,
@@ -29,6 +34,7 @@ import {
   ConfigFrame,
   changeCount,
   configFrame,
+  configStats,
   fieldHint,
   fieldsFor,
   groupChangeLabel,
@@ -46,7 +52,6 @@ import {
   stagedValue,
   textValue,
   toggleValue,
-  unsavedLabel,
   withoutGroup,
 } from '../../src/client/ui/view-model.js'
 import { mockConfigSchema } from './fixture.js'
@@ -218,12 +223,38 @@ describe('control value conversions', () => {
   })
 })
 
-describe('section copy', () => {
-  test('the unsaved marker appears only once an edit is staged', () => {
-    assert.equal(unsavedLabel(0), undefined)
-    assert.equal(unsavedLabel(3), '3 项未保存')
+describe('hero stats', () => {
+  test('count the tool groups, their enabled tools and the rendered leaves', () => {
+    const groups = fieldsFor(normalizeSchemaNode(mockConfigSchema()), snapshotOf({}))
+    const stats = configStats(groups, new Map())
+
+    assert.equal(stats.tools, 10)
+    assert.equal(stats.enabled, 10)
+    assert.equal(stats.fields, 54)
   })
 
+  test('a staged enabled=false counts the tool as off, before it is saved', () => {
+    const groups = fieldsFor(normalizeSchemaNode(mockConfigSchema()), snapshotOf({}))
+    const staged = new Map<string, unknown>([[pathKey(['tools', 'session_list', 'enabled']), false]])
+    const stats = configStats(groups, staged)
+
+    assert.equal(stats.tools, 10)
+    assert.equal(stats.enabled, 9)
+    assert.equal(stats.fields, 54)
+  })
+
+  test('the plugin-wide group is not a tool, but its leaves still count as fields', () => {
+    const groups = fieldsFor(normalizeSchemaNode(mockConfigSchema()), snapshotOf({}))
+    const general = groups.find((group) => group.id === GLOBAL_GROUP_ID)
+
+    assert.ok(general !== undefined)
+    assert.equal(general.fields.length, 7)
+    assert.equal(configStats([general], new Map()).tools, 0)
+    assert.equal(configStats([general], new Map()).fields, 7)
+  })
+})
+
+describe('section copy', () => {
   test('a group badge appears only once that group is edited', () => {
     assert.equal(groupChangeLabel(0), undefined)
     assert.equal(groupChangeLabel(2), '已改 2 项')
@@ -248,8 +279,15 @@ describe('section copy', () => {
     assert.equal(CONFIG_COPY.loading, '配置加载中…')
     assert.equal(CONFIG_COPY.unavailable, '配置服务不可用')
     assert.equal(CONFIG_COPY.title, '会话管理器配置')
+    assert.equal(CONFIG_COPY.eyebrow, 'SESSION HUB · 插件配置')
+    assert.equal(CONFIG_COPY.railLabel, '工具')
+    assert.equal(CONFIG_COPY.statTools, '个工具')
+    assert.equal(CONFIG_COPY.statEnabled, '已启用')
+    assert.equal(CONFIG_COPY.statUnsaved, '项未保存')
+    assert.equal(CONFIG_COPY.statFields, '项可配')
     assert.equal(CONFIG_COPY.save, '保存')
     assert.equal(CONFIG_COPY.resetAll, '重置全部')
+    assert.equal(CONFIG_COPY.resetGroup, '重置本组')
     assert.equal(CONFIG_COPY.changed, '已改')
     assert.equal(CONFIG_COPY.disabledTag, '已停用')
   })
@@ -559,45 +597,48 @@ describe('stylesheet', () => {
     }
   })
 
-  test('the stylesheet is built on the Host design tokens the card names', () => {
+  test('the stylesheet is built on the Host design tokens the console names', () => {
     for (const token of [
       '--dsw-alias-label-primary',
       '--dsw-alias-label-secondary',
       '--dsw-alias-label-tertiary',
+      '--dsw-alias-bg-base',
       '--dsw-alias-bg-layer-1',
-      '--dsw-alias-bg-layer-3',
+      '--dsw-alias-bg-layer-2',
       '--dsw-alias-border-l2',
-      '--dsw-alias-border-l4',
-      '--dsw-alias-brand-primary',
-      '--dsw-alias-button-primary-fill',
-      '--dsw-alias-button-primary-hover',
-      '--dsw-alias-label-primary-foreground',
-      '--dsw-alias-interactive-bg-hover',
+      '--dsw-alias-border-l3',
+      '--dsw-alias-state-success-primary',
       '--dsw-alias-state-error-primary',
-      '--dsw-alias-state-business-primary',
-      '--dsw-alias-switch-thumb',
-      '--dsw-font-mono',
+      '--dsw-alias-interactive-bg-hover',
+      '--dsw-radius-md',
+      '--ds-font-family-code',
       '--dsw-focus-ring-width',
       '--dsw-focus-ring-color',
     ]) {
       assert.ok(CONFIG_STYLESHEET.includes(token), `stylesheet does not use ${token}`)
     }
+    // The accent pair is local (the Host's brand token is neutral), and it
+    // brightens under the Host's dark theme.
+    assert.ok(CONFIG_STYLESHEET.includes('--shub-accent'), 'local accent variable')
+    assert.ok(CONFIG_STYLESHEET.includes('body[data-ds-dark-theme]'), 'dark-theme accent override')
   })
 
-  test('cards, rows, controls and the switch follow the Host proportions', () => {
-    assert.ok(CONFIG_STYLESHEET.includes('border-radius: 12px'), 'card radius')
-    assert.ok(CONFIG_STYLESHEET.includes('height: 34px'), 'input / button height')
-    assert.ok(CONFIG_STYLESHEET.includes('min-width: 176px'), 'control column width')
-    assert.ok(CONFIG_STYLESHEET.includes('width: 36px'), 'switch width')
-    assert.ok(CONFIG_STYLESHEET.includes('height: 20px'), 'switch height')
+  test('the console keeps the Host proportions for cards, controls and the switch', () => {
+    assert.ok(CONFIG_STYLESHEET.includes('border-radius: 20px'), 'hero radius')
+    assert.ok(CONFIG_STYLESHEET.includes('border-radius: 18px'), 'rail / panel radius')
+    assert.ok(CONFIG_STYLESHEET.includes('height: 36px'), 'input / button height')
+    assert.ok(CONFIG_STYLESHEET.includes('min-width: 200px'), 'control column width')
+    assert.ok(CONFIG_STYLESHEET.includes('width: 40px'), 'switch width')
+    assert.ok(CONFIG_STYLESHEET.includes('height: 24px'), 'switch height')
     assert.ok(CONFIG_STYLESHEET.includes('translateX(16px)'), 'switch thumb travel')
   })
 
-  test('the group header uses an inline SVG chevron rather than a text glyph', () => {
-    const source = readFileSync(new URL('../../src/client/ui/ConfigGroup.tsx', import.meta.url), 'utf8')
+  test('group icons are inline SVG drawn by GroupIcon rather than a text glyph', () => {
+    const iconSource = readFileSync(new URL('../../src/client/ui/GroupIcon.tsx', import.meta.url), 'utf8')
+    const groupSource = readFileSync(new URL('../../src/client/ui/ConfigGroup.tsx', import.meta.url), 'utf8')
 
-    assert.ok(source.includes('<svg'), 'ConfigGroup should render an inline svg chevron')
-    assert.equal(source.includes('▶'), false, 'ConfigGroup should not use a text chevron')
-    assert.ok(CONFIG_STYLESHEET.includes("[aria-expanded='true']"), 'chevron rotation is driven by aria-expanded')
+    assert.ok(iconSource.includes('<svg'), 'GroupIcon should render an inline svg')
+    assert.ok(groupSource.includes('GroupIcon'), 'ConfigGroup should render the group icon')
+    assert.equal(groupSource.includes('▶'), false, 'ConfigGroup should not use a text chevron')
   })
 })

@@ -20,6 +20,7 @@
 import { diffDraft, pathKey } from '../model/draft.js'
 import {
   FieldControlKind,
+  GLOBAL_GROUP_ID,
   buildFieldGroups,
   type FieldDescriptor,
   type FieldGroup,
@@ -45,10 +46,22 @@ export enum ConfigFrame {
 
 /** The fixed copy the section renders; the plugin ships one language, as its tools do. */
 export interface ConfigCopy {
+  /** Small uppercase line above the section title. */
+  readonly eyebrow: string
   /** Section title. */
   readonly title: string
   /** One sentence under the title saying what this page configures and when it takes effect. */
   readonly subtitle: string
+  /** Heading of the left tool rail. */
+  readonly railLabel: string
+  /** Label of the tool-count stat chip. */
+  readonly statTools: string
+  /** Label of the enabled-tool stat chip. */
+  readonly statEnabled: string
+  /** Label of the unsaved-count stat chip. */
+  readonly statUnsaved: string
+  /** Label of the configurable-field stat chip. */
+  readonly statFields: string
   /** One-liner for a `summary` view. */
   readonly summary: string
   /** Rendered while the first snapshot is on its way. */
@@ -91,8 +104,14 @@ export interface ConfigCopy {
 
 /** The section's copy, in one place so the two child components cannot drift apart. */
 export const CONFIG_COPY: ConfigCopy = {
+  eyebrow: 'SESSION HUB · 插件配置',
   title: '会话管理器配置',
   subtitle: '控制 10 个会话工具是否启用、能查看和操作哪些会话，以及创建、发送、唤醒和等待时的行为。修改后点击保存立即生效，无需重启。',
+  railLabel: '工具',
+  statTools: '个工具',
+  statEnabled: '已启用',
+  statUnsaved: '项未保存',
+  statFields: '项可配',
   summary: '跨会话工具与会话策略的配置，在插件详情页里编辑。',
   loading: '配置加载中…',
   unavailable: '配置服务不可用',
@@ -100,7 +119,7 @@ export const CONFIG_COPY: ConfigCopy = {
   save: '保存',
   saving: '保存中…',
   resetAll: '重置全部',
-  resetGroup: '重置',
+  resetGroup: '重置本组',
   disabledTag: '已停用',
   changed: '已改',
   add: '添加',
@@ -146,13 +165,42 @@ export function configFrame(availability: SettingsAvailability): ConfigFrame {
   return ConfigFrame.Form
 }
 
+/** The hero band's numbers, derived from the current groups and draft. */
+export interface ConfigStats {
+  /** How many tool groups the page offers (the plugin-wide group is not a tool). */
+  readonly tools: number
+  /** How many of those tools are currently enabled. */
+  readonly enabled: number
+  /** How many editable leaves the page shows. */
+  readonly fields: number
+}
+
 /**
- * The header's unsaved marker.
- * @param count - how many leaves the draft changes.
- * @returns the marker text, or `undefined` while nothing is staged.
+ * Count the hero band's stats.
+ *
+ * A tool counts as enabled unless its `enabled` leaf reads false right now —
+ * the staged value wins over the value in effect, exactly like the switch the
+ * user is looking at. The plugin-wide group has no `enabled` leaf and is not
+ * counted as a tool; its leaves still count towards {@link ConfigStats.fields}.
+ *
+ * @param groups - the groups the page renders.
+ * @param draft - staged values keyed by `pathKey`.
+ * @returns the three numbers shown in the hero band.
  */
-export function unsavedLabel(count: number): string | undefined {
-  return count === 0 ? undefined : `${count}${COUNT_SEPARATOR}项未保存`
+export function configStats(
+  groups: readonly FieldGroup[],
+  draft: ReadonlyMap<string, unknown>,
+): ConfigStats {
+  let tools = 0
+  let enabled = 0
+  let fields = 0
+  for (const group of groups) {
+    fields += group.fields.length
+    if (group.id === GLOBAL_GROUP_ID) continue
+    tools += 1
+    if (!groupDisabled(group, draft)) enabled += 1
+  }
+  return { tools, enabled, fields }
 }
 
 /**
