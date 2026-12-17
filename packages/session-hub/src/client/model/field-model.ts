@@ -8,17 +8,34 @@
  * {@link FieldDescriptor} per editable leaf, grouped into the collapsible
  * sections of the page.
  *
- * ## Grouping
+ * ## Grouping and per-tool field selection
  *
  * The layout is the page's own decision, not a generic schema rule:
  *
  * - `tools` holds one policy object per public tool, so each of its children is
- *   a group of its own (`session_list`, `session_get`, …). The ten groups are
- *   the reason the page is usable at all: 180 of the 187 leaves live there, and
- *   ten collapsible sections beat one list of 187 inputs.
+ *   a group of its own (`session_list`, `session_get`, …). A tool reads only
+ *   some of the eighteen `ToolPolicy` fields, so each tool group keeps only the
+ *   fields listed for it in `tool-fields.ts` ({@link TOOL_POLICY_FIELDS}), in
+ *   schema order: 47 tool leaves plus the 7 plugin-wide ones make up the 54
+ *   fields the page shows, instead of the 187 a raw flattening yields. A tool
+ *   the table does not know falls back to showing all of its schema fields.
  * - every other root node (`ownership`, `permission`, `filters`) is a
  *   plugin-wide knob with one to four leaves. They share one group instead of
  *   becoming three near-empty sections next to the ten real ones.
+ *
+ * Hiding a field only hides it: the value stays in the profile. "Reset all"
+ * unsets the leaves the page rendered, and a hidden field is one its tool never
+ * reads, so leaving its stored value alone cannot change behaviour.
+ *
+ * ## Copy
+ *
+ * Group titles/descriptions, field labels/descriptions and select option
+ * labels come from `field-copy.ts` (the Chinese copy layer). Anything it has no
+ * entry for — an unknown tool, a field added without copy, an option value —
+ * falls back to what the model had before: {@link humanizeLabel} for a title or
+ * label, the schema's own description, and the schema's option label. So the
+ * page stays total when the schema grows ahead of the copy, and the copy table
+ * is the only place that knows Chinese.
  *
  * ## Values and defaults
  *
@@ -43,6 +60,14 @@ import {
   type ConfigScalarNode,
   type ConfigUnionNode,
 } from './schema-tree.js'
+import { fieldCopyOf, groupCopyOf, optionCopyOf, GLOBAL_GROUP_ID, type FieldCopy } from './field-copy.js'
+import { TOOLS_SECTION_KEY, TOOL_POLICY_FIELDS } from './tool-fields.js'
+import type { ToolName } from '../../shared/enums.js'
+
+// The id of the plugin-wide group is defined next to its copy (field-copy.ts) so
+// the lookup and the builder cannot disagree on it; re-exported here because
+// this module remains the model's public entry point.
+export { GLOBAL_GROUP_ID } from './field-copy.js'
 
 /** Which widget renders one field. */
 export enum FieldControlKind {
@@ -57,7 +82,9 @@ export enum FieldControlKind {
 export interface FieldDescriptor {
   /** Path from the namespace section root, exactly as a mutate op spells it. */
   readonly path: readonly string[]
-  /** Human label, derived from the path inside its group (the schema has no titles). */
+  /** The leaf's own key inside its object: the last path segment (`allowTitle`). */
+  readonly key: string
+  /** Chinese label from the copy layer, or the humanized relative path as a fallback. */
   readonly label: string
   /** Which control renders this leaf. */
   readonly kind: FieldControlKind
@@ -65,9 +92,9 @@ export interface FieldDescriptor {
   readonly value: unknown
   /** The value an `unset` op would restore (`base` tree → schema default). */
   readonly defaultValue: unknown
-  /** The closed value set of a `Select` field. */
+  /** The closed value set of a `Select` field, with labels from the copy layer where it has them. */
   readonly options?: readonly ConfigEnumOption[]
-  /** The schema's own description for this field, when it has one. */
+  /** Chinese description from the copy layer, else the schema's own description. */
   readonly description?: string
   /** Inclusive lower bound of a `Number` field. */
   readonly min?: number
@@ -79,20 +106,13 @@ export interface FieldDescriptor {
 export interface FieldGroup {
   /** Stable group id: the tool name, or {@link GLOBAL_GROUP_ID}. */
   readonly id: string
-  /** Page title; the identifiers are English, so the title is a humanized one. */
+  /** Chinese group title, or a humanized group id when the page has no copy for it. */
   readonly title: string
+  /** One sentence saying what the tool does; absent when the page has no copy for the group. */
+  readonly description?: string
   /** The group's leaves, in schema declaration order. */
   readonly fields: readonly FieldDescriptor[]
 }
-
-/** Root node whose children are one policy object per tool. */
-const TOOL_COLLECTION_KEY = 'tools'
-
-/** Group id of the plugin-wide fields (`ownership`, `permission`, `filters`). */
-export const GLOBAL_GROUP_ID = 'general'
-
-/** Title of {@link GLOBAL_GROUP_ID}. */
-const GLOBAL_GROUP_TITLE = 'General'
 
 /** The value pair one leaf reports. */
 interface LeafValues {
@@ -108,6 +128,10 @@ interface FieldParts {
   readonly path: readonly string[]
   /** Path from the enclosing group, which is what the label spells out. */
   readonly relative: readonly string[]
+  /** The leaf's own key (last path segment). */
+  readonly key: string
+  /** The copy layer's entry for this leaf, when it has one. */
+  readonly copy: FieldCopy | undefined
   /** Which control renders the leaf. */
   readonly kind: FieldControlKind
   /** The resolved value pair. */
@@ -152,14 +176,14 @@ export function buildFieldGroups(
   const groups: FieldGroup[] = []
   const globalFields: FieldDescriptor[] = []
   for (const [key, child] of Object.entries(node.children)) {
-    if (key === TOOL_COLLECTION_KEY && child.kind === ConfigNodeKind.Object) {
+    if (key === TOOLS_SECTION_KEY && child.kind === ConfigNodeKind.Object) {
       groups.push(...toolGroups(key, child, value, base))
       continue
     }
     appendFields(globalFields, child, [key], [], value, base)
   }
   if (globalFields.length > 0) {
-    groups.push({ id: GLOBAL_GROUP_ID, title: GLOBAL_GROUP_TITLE, fields: globalFields })
+    groups.push(groupWith(GLOBAL_GROUP_ID, globalFields))
   }
   return groups
 }
@@ -180,11 +204,52 @@ function toolGroups(
 ): FieldGroup[] {
   const groups: FieldGroup[] = []
   for (const [tool, policy] of Object.entries(collection.children)) {
-    const fields: FieldDescriptor[] = []
-    appendFields(fields, policy, [collectionKey, tool], [], value, base)
-    if (fields.length > 0) groups.push({ id: tool, title: humanizeLabel(tool), fields })
+    const collected: FieldDescriptor[] = []
+    appendFields(collected, policy, [collectionKey, tool], [], value, base)
+    const fields = fieldsShownFor(tool, collected)
+    if (fields.length > 0) groups.push(groupWith(tool, fields))
   }
   return groups
+}
+
+/**
+ * Assemble one group with its Chinese title and description.
+ *
+ * A group without copy (an unknown tool) keeps the humanized id as its title
+ * and simply has no description — the page never invents a sentence for it.
+ * @param id - the group id: a tool name, or {@link GLOBAL_GROUP_ID}.
+ * @param fields - the group's leaves, already filtered and in schema order.
+ * @returns the group.
+ */
+function groupWith(id: string, fields: readonly FieldDescriptor[]): FieldGroup {
+  const copy = groupCopyOf(id)
+  return {
+    id,
+    title: copy?.title ?? humanizeLabel(id),
+    ...(copy === undefined ? {} : { description: copy.description }),
+    fields,
+  }
+}
+
+/**
+ * The fields one tool group shows: the ones the tool actually reads.
+ *
+ * The list in `tool-fields.ts` is a set, not an ordering: the schema order of
+ * `fields` is what the page keeps, so the form follows the Host's declaration
+ * order regardless of how the table happens to be written. An unknown tool
+ * (no entry in {@link TOOL_POLICY_FIELDS}) is shown in full, so a tool added to
+ * the schema before the table is still configurable.
+ * @param tool - the tool's schema key.
+ * @param fields - every leaf the tool's policy flattened to, in schema order.
+ * @returns the leaves the page shows for that tool.
+ */
+function fieldsShownFor(
+  tool: string,
+  fields: readonly FieldDescriptor[],
+): readonly FieldDescriptor[] {
+  if (!Object.hasOwn(TOOL_POLICY_FIELDS, tool)) return fields
+  const shown = new Set<string>(TOOL_POLICY_FIELDS[tool as ToolName])
+  return fields.filter((field) => shown.has(field.key))
 }
 
 /**
@@ -234,14 +299,16 @@ function leafField(
   value: unknown,
   base: unknown,
 ): FieldDescriptor | undefined {
+  const key = leafKey(path)
+  const copy = fieldCopyOf(path)
   const values = leafValues(path, value, base, schemaDefaultOf(node))
-  const common = { path, relative, values }
+  const common = { path, relative, key, copy, values }
 
   if (node.kind === ConfigNodeKind.Union) {
     return fieldDescriptor({
       ...common,
       kind: FieldControlKind.Select,
-      options: node.options,
+      options: translatedOptions(key, node.options),
       description: undefined,
       min: undefined,
       max: undefined,
@@ -274,17 +341,53 @@ function leafField(
  * @returns the descriptor the page renders.
  */
 function fieldDescriptor(parts: FieldParts): FieldDescriptor {
+  const description = parts.copy?.description ?? parts.description
   return {
     path: parts.path,
-    label: parts.relative.map(humanizeLabel).join(' '),
+    key: parts.key,
+    label: parts.copy?.label ?? parts.relative.map(humanizeLabel).join(' '),
     kind: parts.kind,
     value: parts.values.value,
     defaultValue: parts.values.defaultValue,
     ...(parts.options === undefined ? {} : { options: parts.options }),
-    ...(parts.description === undefined ? {} : { description: parts.description }),
+    ...(description === undefined ? {} : { description }),
     ...(parts.min === undefined ? {} : { min: parts.min }),
     ...(parts.max === undefined ? {} : { max: parts.max }),
   }
+}
+
+/**
+ * The leaf's own key: its path's final segment.
+ *
+ * The page shows it as the code identifier beside the Chinese label, and the
+ * per-tool field filter and option copy lookups address it by this key. A
+ * leaf's path always has at least one segment (it is a child of some object),
+ * so the fallback only satisfies the indexed-access type.
+ * @param path - the leaf's path from the namespace section root.
+ * @returns the last path segment.
+ */
+function leafKey(path: readonly string[]): string {
+  return path[path.length - 1] ?? ''
+}
+
+/**
+ * Map a select's schema options to their Chinese labels.
+ *
+ * The option's value is kept exactly as the schema spelled it — a numeric value
+ * set stays numeric on the wire — and only the label is translated. A value
+ * without copy keeps the label the schema tree derived for it.
+ * @param key - the field's own key, which scopes the option vocabulary.
+ * @param options - the union's options, as normalized from the schema.
+ * @returns the options with translated labels, in schema order.
+ */
+function translatedOptions(
+  key: string,
+  options: readonly ConfigEnumOption[],
+): readonly ConfigEnumOption[] {
+  return options.map((option) => ({
+    value: option.value,
+    label: optionCopyOf(key, String(option.value)) ?? option.label,
+  }))
 }
 
 /**

@@ -9,8 +9,10 @@
  *   they are supposed to catch.
  * - {@link rehydrateConfigSchema} is the real thing: the plugin's own schema,
  *   serialized and rehydrated the way the Host hands it to a browser half. The
- *   187-field assertions run against that, so the copy above and the schema
- *   below must both hold for the suite to pass.
+ *   54-shown-field assertions run against that, so the copy above and the
+ *   schema below must both hold for the suite to pass. (The schema itself has
+ *   187 leaves before the per-tool table narrows each tool to the fields it
+ *   reads; see `tool-fields.ts`.)
  */
 import Schema from '@deepseek-ai/schemastery'
 
@@ -149,9 +151,10 @@ export function unionNode(values: readonly string[], defaultValue: string): unkn
 
 /**
  * One mock tool policy: the 18 fields of `ToolPolicy`, in schema order.
+ * @param extra - additional fields appended after the 18, for drift/fallback cases.
  * @returns the node.
  */
-export function mockToolPolicy(): unknown {
+export function mockToolPolicy(extra: Readonly<Record<string, unknown>> = {}): unknown {
   return objectNode({
     enabled: booleanNode(true),
     scope: unionNode(PERMISSION_SCOPES, 'all'),
@@ -171,12 +174,14 @@ export function mockToolPolicy(): unknown {
     timeoutMaxMs: numberNode({ min: 1000, max: 600000 }, 120000),
     reply: booleanNode(true),
     replyMaxChars: numberNode({ min: 1, max: 10000 }, 2000),
+    ...extra,
   })
 }
 
 /**
  * The mock config schema: `tools` with ten policies, then the four
- * plugin-wide nodes, i.e. 187 leaves when flattened.
+ * plugin-wide nodes, i.e. 187 leaves when flattened, of which the page shows
+ * the 54 the per-tool field table keeps.
  * @param extra - additional root nodes, appended after the four real ones.
  * @returns the whole-root schema node.
  */

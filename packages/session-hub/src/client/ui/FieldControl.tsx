@@ -1,12 +1,13 @@
 /**
  * One config field's control, dispatched on the kind the schema implies.
  *
- * Five controls cover the whole schema (187 leaves): a toggle for booleans, a
- * select for closed value sets, a number input for bounded numbers, a text input
- * for strings, and a row editor for string lists. Markup and proportions are
- * copied from the Host's own settings fields (`SettingsValueField`, `Switch`) —
- * copied, not imported, because a browser half may not load another plugin's
- * package as a module.
+ * Five controls cover the whole schema: a toggle for booleans, a select for
+ * closed value sets, a number input for bounded numbers, a text input for
+ * strings, and a row editor for string lists. Markup and proportions are copied
+ * from the Host's own settings fields (`SettingsValueField`, `Switch`) — copied,
+ * not imported, because a browser half may not load another plugin's package as
+ * a module: 34px inputs with a hairline border, the 36×20 switch and its 16px
+ * thumb, and the 13px text those fields use.
  *
  * Every control is controlled and reports upward only: the panel owns the draft
  * and the save, so a control never writes. An unparseable number reports nothing
@@ -87,7 +88,7 @@ function SelectControl({ field, value, disabled, onChange }: FieldControlProps):
   const options = field.options ?? []
   return (
     <select
-      className={CONFIG_CLASS.input}
+      className={`${CONFIG_CLASS.input} ${CONFIG_CLASS.inputSelect}`}
       aria-label={field.label}
       disabled={disabled}
       value={textValue(value)}
@@ -110,7 +111,7 @@ function TextControl({ field, value, disabled, onChange }: FieldControlProps): R
   return (
     <input
       type="text"
-      className={CONFIG_CLASS.input}
+      className={`${CONFIG_CLASS.input} ${CONFIG_CLASS.inputText}`}
       aria-label={field.label}
       disabled={disabled}
       value={textValue(value)}
@@ -144,7 +145,7 @@ function NumberControl({ field, value, disabled, onChange }: FieldControlProps):
   return (
     <input
       type="number"
-      className={CONFIG_CLASS.input}
+      className={`${CONFIG_CLASS.input} ${CONFIG_CLASS.inputNumber}`}
       aria-label={field.label}
       disabled={disabled}
       value={text}
@@ -174,7 +175,7 @@ function StringListControl({ field, value, disabled, onChange }: FieldControlPro
   return (
     <div className={CONFIG_CLASS.list}>
       {rows.map((row, index) => (
-        <div className={CONFIG_CLASS.listRow} key={`${field.label}#${index}`}>
+        <div className={CONFIG_CLASS.listRow} key={`${field.key}#${index}`}>
           <input
             type="text"
             className={CONFIG_CLASS.input}

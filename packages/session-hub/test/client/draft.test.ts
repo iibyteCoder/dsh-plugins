@@ -33,7 +33,7 @@ function field(
   value: unknown,
   defaultValue: unknown,
 ): FieldDescriptor {
-  return { path, label: path.join(' '), kind, value, defaultValue }
+  return { path, key: path[path.length - 1] ?? '', label: path.join(' '), kind, value, defaultValue }
 }
 
 /** Three fields of different kinds, in a stable order. */

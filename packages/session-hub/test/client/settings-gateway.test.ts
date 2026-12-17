@@ -131,6 +131,7 @@ const gatewayToPlan = (ops: readonly GatewayMutateOp[]): readonly DraftMutateOp[
 /** One editable field, for the save-plan test. */
 const FIELDS: readonly FieldDescriptor[] = [{
   path: ['ownership', 'record'],
+  key: 'record',
   label: 'Record',
   kind: FieldControlKind.Toggle,
   value: true,

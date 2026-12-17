@@ -18,8 +18,14 @@
  *   the staged value alone; the Host stays the only validator.
  */
 import { diffDraft, pathKey } from '../model/draft.js'
-import { buildFieldGroups, type FieldDescriptor, type FieldGroup } from '../model/field-model.js'
+import {
+  FieldControlKind,
+  buildFieldGroups,
+  type FieldDescriptor,
+  type FieldGroup,
+} from '../model/field-model.js'
 import type { ConfigNode } from '../model/schema-tree.js'
+import { PolicyField } from '../model/tool-fields.js'
 import {
   SaveOutcomeKind,
   SettingsAvailability,
@@ -41,6 +47,8 @@ export enum ConfigFrame {
 export interface ConfigCopy {
   /** Section title. */
   readonly title: string
+  /** One sentence under the title saying what this page configures and when it takes effect. */
+  readonly subtitle: string
   /** One-liner for a `summary` view. */
   readonly summary: string
   /** Rendered while the first snapshot is on its way. */
@@ -57,6 +65,10 @@ export interface ConfigCopy {
   readonly resetAll: string
   /** One group's reset control. */
   readonly resetGroup: string
+  /** Tag beside a tool whose `enabled` leaf reads false. */
+  readonly disabledTag: string
+  /** Tag beside a field that has a staged value. */
+  readonly changed: string
   /** Append one row to a string list. */
   readonly add: string
   /** Remove one row from a string list. */
@@ -80,6 +92,7 @@ export interface ConfigCopy {
 /** The section's copy, in one place so the two child components cannot drift apart. */
 export const CONFIG_COPY: ConfigCopy = {
   title: '会话管理器配置',
+  subtitle: '控制 10 个会话工具是否启用、能查看和操作哪些会话，以及创建、发送、唤醒和等待时的行为。修改后点击保存立即生效，无需重启。',
   summary: '跨会话工具与会话策略的配置，在插件详情页里编辑。',
   loading: '配置加载中…',
   unavailable: '配置服务不可用',
@@ -88,6 +101,8 @@ export const CONFIG_COPY: ConfigCopy = {
   saving: '保存中…',
   resetAll: '重置全部',
   resetGroup: '重置',
+  disabledTag: '已停用',
+  changed: '已改',
   add: '添加',
   remove: '删除',
   reload: '重新加载',
@@ -101,6 +116,24 @@ export const CONFIG_COPY: ConfigCopy = {
 
 /** Count separator between a number and its unit; the page writes "3 项未保存". */
 const COUNT_SEPARATOR = ' '
+
+/** Separator between the parts of a numeric hint ("默认 30，范围 1–200"). */
+const HINT_PART_SEPARATOR = '，'
+
+/** Joins a numeric range's two ends ("1–200"). */
+const RANGE_SEPARATOR = '–'
+
+/** Prefix of the default value in a numeric hint. */
+const DEFAULT_VALUE_PREFIX = '默认 '
+
+/** Prefix of the default label in a select hint. */
+const DEFAULT_LABEL_PREFIX = '默认：'
+
+/** Wraps the extra hint when a description is present: "<description>（<extra>）". */
+const HINT_PARENTHESIS_OPEN = '（'
+
+/** Closes the extra hint wrapped by {@link HINT_PARENTHESIS_OPEN}. */
+const HINT_PARENTHESIS_CLOSE = '）'
 
 /**
  * Decide which body the section renders.
@@ -132,6 +165,36 @@ export function groupChangeLabel(count: number): string | undefined {
 }
 
 /**
+ * Whether a field has a staged value waiting to be saved.
+ * @param field - the leaf to check.
+ * @param draft - staged values keyed by `pathKey`.
+ * @returns whether the draft holds an entry for this leaf's path.
+ */
+export function isFieldStaged(field: FieldDescriptor, draft: ReadonlyMap<string, unknown>): boolean {
+  return draft.has(pathKey(field.path))
+}
+
+/**
+ * Whether a group's tool is currently switched off.
+ *
+ * A tool group always carries its `enabled` leaf (see `TOOL_POLICY_FIELDS`), and
+ * the tag beside the title should follow what the toggle shows: the staged
+ * value when the user has flipped it, the value in effect otherwise. The global
+ * group has no `enabled` leaf and is never reported as disabled.
+ *
+ * @param group - the group to inspect.
+ * @param draft - staged values keyed by `pathKey`.
+ * @returns whether the group's `enabled` leaf reads false right now.
+ */
+export function groupDisabled(group: FieldGroup, draft: ReadonlyMap<string, unknown>): boolean {
+  for (const field of group.fields) {
+    if (field.key !== PolicyField.Enabled) continue
+    return !toggleValue(stagedValue(field, draft))
+  }
+  return false
+}
+
+/**
  * The notice bar's text for one save attempt.
  * @param outcome - what the attempt reached.
  * @returns the text, or `undefined` when the save landed and nothing needs saying.
@@ -153,6 +216,83 @@ export function saveNotice(outcome: SaveOutcome): string | undefined {
 export function fieldsFor(schema: ConfigNode | undefined, snapshot: SettingsSnapshot): readonly FieldGroup[] {
   if (schema === undefined) return []
   return buildFieldGroups(schema, snapshot.value, snapshot.base)
+}
+
+/**
+ * The one line of help under a field's label: what it does, plus its default
+ * and (for numbers) the accepted range.
+ *
+ * What "default" means depends on the control because the schema keeps it in
+ * different places: a number carries its default in the schema, while a select
+ * only becomes readable once its default value is matched to the Chinese label
+ * of the option it names. Booleans, text and string lists have nothing useful
+ * to add beyond the description, so they only ever show the description.
+ *
+ * The two parts are joined as `description（extra）`; with only one of them
+ * that one is returned as is, and with neither the hint is absent so the page
+ * can omit the line.
+ *
+ * @param field - the leaf the hint describes.
+ * @returns the hint text, or `undefined` when the field has neither a
+ * description nor any default/range information to show.
+ */
+export function fieldHint(field: FieldDescriptor): string | undefined {
+  const description = nonEmptyText(field.description)
+  const extra = hintExtra(field)
+  if (description === undefined) return extra
+  if (extra === undefined) return description
+  return `${description}${HINT_PARENTHESIS_OPEN}${extra}${HINT_PARENTHESIS_CLOSE}`
+}
+
+/**
+ * The extra "default / range" part of a hint, when the control has one.
+ * @param field - the leaf the hint describes.
+ * @returns the extra text, or `undefined` for controls with nothing to add.
+ */
+function hintExtra(field: FieldDescriptor): string | undefined {
+  if (field.kind === FieldControlKind.Number) return numberHint(field)
+  if (field.kind === FieldControlKind.Select) return selectHint(field)
+  return undefined
+}
+
+/**
+ * The default and range part of a number field's hint.
+ * @param field - the number leaf.
+ * @returns `默认 <default>，范围 <min>–<max>` (either part omitted when the
+ * schema did not supply it), or `undefined` when neither is available.
+ */
+function numberHint(field: FieldDescriptor): string | undefined {
+  const parts: string[] = []
+  const fallback = numericText(field.defaultValue)
+  if (fallback !== '') parts.push(`${DEFAULT_VALUE_PREFIX}${fallback}`)
+  if (field.min !== undefined && field.max !== undefined) {
+    parts.push(`范围 ${field.min}${RANGE_SEPARATOR}${field.max}`)
+  }
+  return parts.length === 0 ? undefined : parts.join(HINT_PART_SEPARATOR)
+}
+
+/**
+ * The default part of a select field's hint, naming the option the default
+ * value stands for.
+ * @param field - the select leaf.
+ * @returns `默认：<option label>`, or `undefined` when no option carries the
+ * default value (for example a default the schema never offered).
+ */
+function selectHint(field: FieldDescriptor): string | undefined {
+  for (const option of field.options ?? []) {
+    if (option.value === field.defaultValue) return `${DEFAULT_LABEL_PREFIX}${option.label}`
+  }
+  return undefined
+}
+
+/**
+ * Treat an empty description as absent so a drifted empty string cannot make
+ * the hint read as a blank line before its parenthesised extra.
+ * @param text - a description or `undefined`.
+ * @returns the text, or `undefined` when it is absent or empty.
+ */
+function nonEmptyText(text: string | undefined): string | undefined {
+  return text === undefined || text === '' ? undefined : text
 }
 
 /**

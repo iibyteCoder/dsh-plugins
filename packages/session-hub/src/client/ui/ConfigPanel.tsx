@@ -8,11 +8,19 @@
  * ├─ summary view    one line, for slots that ask for it
  * ├─ no gateway      the unavailable line (a deployment without settings)
  * └─ ConfigSection   the form: header, groups, notice bar
- *    ├─ header       title · "N 项未保存" · 重置全部 · 保存
+ *    ├─ header       title · "N 项未保存" · subtitle · 重置全部 · 保存
  *    ├─ ConfigGroup  × 11 (ten tool policies + the plugin-wide knobs)
- *    │  └─ FieldControl × its leaves (187 across the page)
+ *    │  └─ FieldControl × its leaves (54 across the page: 47 tool + 7 global)
  *    └─ notice bar   what a failed save means, and the reload that fixes it
  * ```
+ *
+ * The header is the page's hierarchy: a 16px/600 title with the unsaved marker
+ * beside it, a one-sentence subtitle saying what the ten tools' settings do and
+ * that saving takes effect immediately, and the action pair on the right — the
+ * whole-section reset as the secondary button, save as the one primary button.
+ * A read-only document keeps the same header and adds one line of copy above
+ * the cards; the notice bar carries the error colour when a save is rejected,
+ * conflicts, or fails on the wire.
  *
  * ## Why the gateway arrives as a prop
  *
@@ -175,6 +183,10 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
   /**
    * Reset the whole section: one `replace` call when the Host offers it, the
    * equivalent unset batch otherwise.
+   *
+   * Only the leaves the page rendered take part: a field hidden by the
+   * per-tool table is one its tool never reads, so leaving its stored value
+   * alone cannot change behaviour.
    */
   const resetAll = async (): Promise<void> => {
     setSaving(true)
@@ -215,11 +227,14 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
       {frame === ConfigFrame.Unavailable
         ? (
           <div className={CONFIG_CLASS.header}>
-            <p className={CONFIG_CLASS.message} role="status">
-              {snapshot.error === undefined
-                ? CONFIG_COPY.unavailable
-                : `${CONFIG_COPY.unavailable}：${snapshot.error}`}
-            </p>
+            <div className={CONFIG_CLASS.heading}>
+              <h3 className={CONFIG_CLASS.title}>{CONFIG_COPY.title}</h3>
+              <p className={CONFIG_CLASS.message} role="status">
+                {snapshot.error === undefined
+                  ? CONFIG_COPY.unavailable
+                  : `${CONFIG_COPY.unavailable}：${snapshot.error}`}
+              </p>
+            </div>
             <div className={CONFIG_CLASS.actions}>
               <button
                 type="button"
@@ -237,8 +252,13 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
         ? (
           <>
             <div className={CONFIG_CLASS.header}>
-              <h3 className={CONFIG_CLASS.title}>{CONFIG_COPY.title}</h3>
-              {unsaved === undefined ? null : <span className={CONFIG_CLASS.meta}>{unsaved}</span>}
+              <div className={CONFIG_CLASS.heading}>
+                <div className={CONFIG_CLASS.titleRow}>
+                  <h3 className={CONFIG_CLASS.title}>{CONFIG_COPY.title}</h3>
+                  {unsaved === undefined ? null : <span className={CONFIG_CLASS.meta}>{unsaved}</span>}
+                </div>
+                <p className={CONFIG_CLASS.subtitle}>{CONFIG_COPY.subtitle}</p>
+              </div>
               <div className={CONFIG_CLASS.actions}>
                 <button
                   type="button"
@@ -260,7 +280,7 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
             </div>
 
             {availability === SettingsAvailability.ReadOnly
-              ? <p className={CONFIG_CLASS.message} role="status">{CONFIG_COPY.readOnly}</p>
+              ? <p className={CONFIG_CLASS.readOnly} role="status">{CONFIG_COPY.readOnly}</p>
               : null}
 
             <ConfigBoundary label={CONFIG_COPY.title}>
@@ -286,7 +306,7 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
             {notice === undefined
               ? null
               : (
-                <div className={CONFIG_CLASS.header}>
+                <div className={CONFIG_CLASS.noticeBar}>
                   <p className={CONFIG_CLASS.notice} role="alert">{notice}</p>
                   <div className={CONFIG_CLASS.actions}>
                     <button

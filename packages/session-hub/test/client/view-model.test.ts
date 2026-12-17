@@ -1,14 +1,17 @@
 /**
  * Tests for the section's view model: the copy, the frame, the draft counters,
- * and the value conversions between a schema field and its control.
+ * the field hints, and the value conversions between a schema field and its
+ * control.
  *
  * These are the parts of the UI that can be wrong without a browser: an
  * off-by-one in a list edit, a select writing `'30'` where the schema wants the
  * number `30`, a dirty marker that counts a field the user staged back to its
- * default, or a save notice that tells the user the draft is wrong when it is
- * only stale. The components above this module only place what it returns.
+ * default, a hint whose default/range is missing or worded wrong, or a save
+ * notice that tells the user the draft is wrong when it is only stale. The
+ * components above this module only place what it returns.
  */
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { describe, test } from 'node:test'
 
 import { pathKey } from '../../src/client/model/draft.js'
@@ -26,8 +29,11 @@ import {
   ConfigFrame,
   changeCount,
   configFrame,
+  fieldHint,
   fieldsFor,
   groupChangeLabel,
+  groupDisabled,
+  isFieldStaged,
   leavesOf,
   listAppended,
   listRows,
@@ -68,7 +74,14 @@ function snapshotOf(value: unknown): SettingsSnapshot {
  * @returns the descriptor.
  */
 function toggleField(path: readonly string[], value: boolean): FieldDescriptor {
-  return { path, label: path.join(' '), kind: FieldControlKind.Toggle, value, defaultValue: !value }
+  return {
+    path,
+    key: path[path.length - 1] ?? '',
+    label: path.join(' '),
+    kind: FieldControlKind.Toggle,
+    value,
+    defaultValue: !value,
+  }
 }
 
 /**
@@ -83,7 +96,59 @@ function selectField(
   value: unknown,
   options: readonly ConfigEnumOption[],
 ): FieldDescriptor {
-  return { path, label: path.join(' '), kind: FieldControlKind.Select, value, defaultValue: undefined, options }
+  return {
+    path,
+    key: path[path.length - 1] ?? '',
+    label: path.join(' '),
+    kind: FieldControlKind.Select,
+    value,
+    defaultValue: undefined,
+    options,
+  }
+}
+
+/**
+ * A number leaf for hint tests.
+ * @param overrides - parts to change from the default `30`; a value left out is absent.
+ * @returns the descriptor.
+ */
+function numberLeaf(overrides: Readonly<{
+  value?: unknown
+  defaultValue?: unknown
+  description?: string
+  min?: number
+  max?: number
+}>): FieldDescriptor {
+  return {
+    path: ['tools', 'session_list', 'limit'],
+    key: 'limit',
+    label: '返回条数',
+    kind: FieldControlKind.Number,
+    value: 'value' in overrides ? overrides.value : 30,
+    defaultValue: 'defaultValue' in overrides ? overrides.defaultValue : 30,
+    ...(overrides.description === undefined ? {} : { description: overrides.description }),
+    ...(overrides.min === undefined ? {} : { min: overrides.min }),
+    ...(overrides.max === undefined ? {} : { max: overrides.max }),
+  }
+}
+
+/**
+ * The same leaf without a description, for the "only extra info" cases.
+ * @param field - the descriptor to copy.
+ * @returns a copy that has no `description` property.
+ */
+function withoutDescription(field: FieldDescriptor): FieldDescriptor {
+  return {
+    path: field.path,
+    key: field.key,
+    label: field.label,
+    kind: field.kind,
+    value: field.value,
+    defaultValue: field.defaultValue,
+    ...(field.options === undefined ? {} : { options: field.options }),
+    ...(field.min === undefined ? {} : { min: field.min }),
+    ...(field.max === undefined ? {} : { max: field.max }),
+  }
 }
 
 describe('control value conversions', () => {
@@ -185,6 +250,15 @@ describe('section copy', () => {
     assert.equal(CONFIG_COPY.title, '会话管理器配置')
     assert.equal(CONFIG_COPY.save, '保存')
     assert.equal(CONFIG_COPY.resetAll, '重置全部')
+    assert.equal(CONFIG_COPY.changed, '已改')
+    assert.equal(CONFIG_COPY.disabledTag, '已停用')
+  })
+
+  test('the subtitle says what the page configures and that saving is immediate', () => {
+    assert.equal(
+      CONFIG_COPY.subtitle,
+      '控制 10 个会话工具是否启用、能查看和操作哪些会话，以及创建、发送、唤醒和等待时的行为。修改后点击保存立即生效，无需重启。',
+    )
   })
 })
 
@@ -197,6 +271,217 @@ describe('section frame', () => {
   test('an editable form and a read-only one both render the form', () => {
     assert.equal(configFrame(SettingsAvailability.Editable), ConfigFrame.Form)
     assert.equal(configFrame(SettingsAvailability.ReadOnly), ConfigFrame.Form)
+  })
+})
+
+describe('field hint', () => {
+  test('a number hint joins its description to the default and range', () => {
+    const field = numberLeaf({ description: '单次返回的最大条数。', min: 1, max: 200 })
+
+    assert.equal(fieldHint(field), '单次返回的最大条数。（默认 30，范围 1–200）')
+  })
+
+  test('a bounded number without a description still shows default and range', () => {
+    const field = numberLeaf({ value: 120000, defaultValue: 120000, min: 1000, max: 600000 })
+
+    assert.equal(fieldHint(field), '默认 120000，范围 1000–600000')
+  })
+
+  test('a number without bounds shows only its default', () => {
+    assert.equal(
+      fieldHint(numberLeaf({ description: '最大条数。' })),
+      '最大条数。（默认 30）',
+    )
+  })
+
+  test('a one-sided bound adds no half range', () => {
+    assert.equal(fieldHint(numberLeaf({ min: 1 })), '默认 30')
+    assert.equal(fieldHint(numberLeaf({ max: 200 })), '默认 30')
+  })
+
+  test('a number with neither default nor range yields no hint', () => {
+    assert.equal(fieldHint(numberLeaf({ defaultValue: undefined })), undefined)
+  })
+
+  test('a select hint names the Chinese label of its default option', () => {
+    const field: FieldDescriptor = {
+      path: ['tools', 'session_list', 'scope'],
+      key: 'scope',
+      label: '可见范围',
+      kind: FieldControlKind.Select,
+      value: 'all',
+      defaultValue: 'all',
+      description: '能读到哪些会话：全部、当前工作区内，或仅自己创建的。',
+      options: [
+        { value: 'all', label: '全部会话' },
+        { value: 'workspace', label: '当前工作区' },
+        { value: 'owned', label: '仅自己创建的' },
+      ],
+    }
+
+    assert.equal(
+      fieldHint(field),
+      '能读到哪些会话：全部、当前工作区内，或仅自己创建的。（默认：全部会话）',
+    )
+  })
+
+  test('a select without a description still shows its default label', () => {
+    const field: FieldDescriptor = {
+      path: ['tools', 'session_list', 'scope'],
+      key: 'scope',
+      label: '可见范围',
+      kind: FieldControlKind.Select,
+      value: 'all',
+      defaultValue: 'all',
+      options: [{ value: 'all', label: '全部会话' }],
+    }
+
+    assert.equal(fieldHint(field), '默认：全部会话')
+  })
+
+  test('a select default matches by typed value, so a numeric set keeps its option label', () => {
+    const field: FieldDescriptor = {
+      path: ['tools', 'session_list', 'limit'],
+      key: 'limit',
+      label: '返回条数',
+      kind: FieldControlKind.Select,
+      value: 30,
+      defaultValue: 30,
+      options: [
+        { value: 30, label: '三十' },
+        { value: 60, label: '六十' },
+      ],
+    }
+
+    assert.equal(fieldHint(field), '默认：三十')
+  })
+
+  test('a select whose default names no option gets no default hint', () => {
+    const field: FieldDescriptor = {
+      path: ['tools', 'session_list', 'scope'],
+      key: 'scope',
+      label: '可见范围',
+      kind: FieldControlKind.Select,
+      value: 'gone',
+      defaultValue: 'gone',
+      description: '说明。',
+      options: [{ value: 'all', label: '全部会话' }],
+    }
+
+    assert.equal(fieldHint(field), '说明。')
+    assert.equal(fieldHint(withoutDescription(field)), undefined)
+  })
+
+  test('a boolean adds nothing beyond its description', () => {
+    const field: FieldDescriptor = {
+      path: ['tools', 'session_list', 'enabled'],
+      key: 'enabled',
+      label: '启用工具',
+      kind: FieldControlKind.Toggle,
+      value: true,
+      defaultValue: true,
+      description: '关闭后模型看不到这个工具，也不会调用它。',
+    }
+
+    assert.equal(fieldHint(field), '关闭后模型看不到这个工具，也不会调用它。')
+    assert.equal(fieldHint(withoutDescription(field)), undefined)
+  })
+
+  test('text and string-list fields add nothing beyond their description', () => {
+    for (const kind of [FieldControlKind.Text, FieldControlKind.StringList]) {
+      const field: FieldDescriptor = {
+        path: ['permission', 'defaultPreset'],
+        key: 'defaultPreset',
+        label: '默认权限预设',
+        kind,
+        value: '',
+        defaultValue: '',
+        description: '无法继承时使用的预设名。',
+      }
+      assert.equal(fieldHint(field), '无法继承时使用的预设名。')
+      assert.equal(fieldHint(withoutDescription(field)), undefined)
+    }
+  })
+
+  test('an empty description is treated as absent', () => {
+    const field: FieldDescriptor = {
+      path: ['tools', 'session_list', 'scope'],
+      key: 'scope',
+      label: '可见范围',
+      kind: FieldControlKind.Select,
+      value: 'all',
+      defaultValue: 'all',
+      description: '',
+      options: [{ value: 'all', label: '全部会话' }],
+    }
+
+    assert.equal(fieldHint(field), '默认：全部会话')
+  })
+
+  test('every real field carries a non-empty hint', () => {
+    const schema = normalizeSchemaNode(mockConfigSchema())
+    const groups = fieldsFor(schema, snapshotOf({}))
+    const hints = leavesOf(groups).map((field) => fieldHint(field))
+
+    assert.equal(hints.length, 54)
+    for (const hint of hints) {
+      assert.ok(hint !== undefined && hint.length > 0)
+    }
+    const list = groups.find((group) => group.id === 'session_list')
+    const limit = list?.fields.find((field) => field.key === 'limit')
+    assert.ok(limit !== undefined)
+    assert.equal(
+      fieldHint(limit),
+      '单次返回的最大条数：session_list 是每页条数，session_search 是命中上限。（默认 30，范围 1–200）',
+    )
+  })
+})
+
+describe('group state markers', () => {
+  /**
+   * A one-field tool group for the marker tests.
+   * @param value - the value of its `enabled` leaf.
+   * @returns the group.
+   */
+  function enabledGroup(value: boolean): FieldGroup {
+    return {
+      id: 'session_list',
+      title: '列出会话',
+      description: '列出会话。',
+      fields: [
+        {
+          path: ['tools', 'session_list', 'enabled'],
+          key: 'enabled',
+          label: '启用工具',
+          kind: FieldControlKind.Toggle,
+          value,
+          defaultValue: true,
+        },
+      ],
+    }
+  }
+
+  test('a tool group reads as disabled when its enabled leaf is false, staged or in effect', () => {
+    const enabledKey = pathKey(['tools', 'session_list', 'enabled'])
+
+    assert.equal(groupDisabled(enabledGroup(true), new Map()), false)
+    assert.equal(groupDisabled(enabledGroup(true), new Map([[enabledKey, false]])), true)
+    assert.equal(groupDisabled(enabledGroup(false), new Map()), true)
+    assert.equal(groupDisabled(enabledGroup(false), new Map([[enabledKey, true]])), false)
+  })
+
+  test('a group without an enabled leaf is never reported as disabled', () => {
+    const global: FieldGroup = { id: 'general', title: '全局设置', fields: [] }
+
+    assert.equal(groupDisabled(global, new Map()), false)
+  })
+
+  test('a field is staged only while the draft holds its path', () => {
+    const field = toggleField(['tools', 'session_list', 'enabled'], true)
+
+    assert.equal(isFieldStaged(field, new Map()), false)
+    assert.equal(isFieldStaged(field, new Map([[pathKey(field.path), false]])), true)
+    assert.equal(isFieldStaged(field, new Map([[pathKey(['ownership', 'record']), false]])), false)
   })
 })
 
@@ -215,6 +500,7 @@ describe('draft arithmetic', () => {
   test('a field staged back to its default is still a change', () => {
     const field: FieldDescriptor = {
       path: ['ownership', 'record'],
+      key: 'record',
       label: 'Record',
       kind: FieldControlKind.Toggle,
       value: true,
@@ -235,7 +521,7 @@ describe('draft arithmetic', () => {
       toggleField(['ownership', 'record'], true),
       toggleField(['permission', 'inherit'], true),
     ]
-    const group: FieldGroup = { id: 'general', title: 'General', fields }
+    const group: FieldGroup = { id: 'general', title: '全局设置', fields }
     const draft = new Map([
       [pathKey(fields[0]?.path ?? []), false],
       [pathKey(fields[1]?.path ?? []), false],
@@ -252,14 +538,16 @@ describe('field groups', () => {
     assert.deepEqual(fieldsFor(undefined, snapshotOf({})), [])
   })
 
-  test('the plugin schema yields eleven groups and 187 leaves', () => {
+  test('the plugin schema yields eleven groups and 54 leaves', () => {
     const schema = normalizeSchemaNode(mockConfigSchema())
     const groups = fieldsFor(schema, snapshotOf({}))
 
     assert.equal(groups.length, 11)
-    assert.equal(leavesOf(groups).length, 187)
+    assert.equal(leavesOf(groups).length, 54)
     assert.deepEqual(groups.map((group) => group.id).slice(0, 2), ['session_list', 'session_get'])
+    assert.equal(groups[0]?.title, '列出会话')
     assert.equal(groups.at(-1)?.id, 'general')
+    assert.equal(groups.at(-1)?.title, '全局设置')
   })
 })
 
@@ -269,5 +557,47 @@ describe('stylesheet', () => {
       assert.ok(name.startsWith('shub-config'), `${name} is not scoped to the section`)
       assert.ok(CONFIG_STYLESHEET.includes(`.${name}`), `${name} has no rule in the stylesheet`)
     }
+  })
+
+  test('the stylesheet is built on the Host design tokens the card names', () => {
+    for (const token of [
+      '--dsw-alias-label-primary',
+      '--dsw-alias-label-secondary',
+      '--dsw-alias-label-tertiary',
+      '--dsw-alias-bg-layer-1',
+      '--dsw-alias-bg-layer-3',
+      '--dsw-alias-border-l2',
+      '--dsw-alias-border-l4',
+      '--dsw-alias-brand-primary',
+      '--dsw-alias-button-primary-fill',
+      '--dsw-alias-button-primary-hover',
+      '--dsw-alias-label-primary-foreground',
+      '--dsw-alias-interactive-bg-hover',
+      '--dsw-alias-state-error-primary',
+      '--dsw-alias-state-business-primary',
+      '--dsw-alias-switch-thumb',
+      '--dsw-font-mono',
+      '--dsw-focus-ring-width',
+      '--dsw-focus-ring-color',
+    ]) {
+      assert.ok(CONFIG_STYLESHEET.includes(token), `stylesheet does not use ${token}`)
+    }
+  })
+
+  test('cards, rows, controls and the switch follow the Host proportions', () => {
+    assert.ok(CONFIG_STYLESHEET.includes('border-radius: 12px'), 'card radius')
+    assert.ok(CONFIG_STYLESHEET.includes('height: 34px'), 'input / button height')
+    assert.ok(CONFIG_STYLESHEET.includes('min-width: 176px'), 'control column width')
+    assert.ok(CONFIG_STYLESHEET.includes('width: 36px'), 'switch width')
+    assert.ok(CONFIG_STYLESHEET.includes('height: 20px'), 'switch height')
+    assert.ok(CONFIG_STYLESHEET.includes('translateX(16px)'), 'switch thumb travel')
+  })
+
+  test('the group header uses an inline SVG chevron rather than a text glyph', () => {
+    const source = readFileSync(new URL('../../src/client/ui/ConfigGroup.tsx', import.meta.url), 'utf8')
+
+    assert.ok(source.includes('<svg'), 'ConfigGroup should render an inline svg chevron')
+    assert.equal(source.includes('▶'), false, 'ConfigGroup should not use a text chevron')
+    assert.ok(CONFIG_STYLESHEET.includes("[aria-expanded='true']"), 'chevron rotation is driven by aria-expanded')
   })
 })
