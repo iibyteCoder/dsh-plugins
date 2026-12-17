@@ -45,9 +45,9 @@ export const inject: readonly string[] = CLIENT_INJECT
  * each time the declaration appears; the registration and the wait both belong
  * to this plugin's fiber, so unload removes them.
  *
- * The gateway is built on first render rather than here: by then every
- * `immediately` plugin (including the settings provider this one depends on)
- * has applied, while `apply` itself may run before the settings service exists.
+ * The gateway is built on first render rather than here, so a page that is
+ * never opened holds no subscription. Every service it reads is injected
+ * through {@link CLIENT_INJECT}, so all of them exist by the time `apply` runs.
  * @param ctx - the browser plugin context.
  */
 export function apply(ctx: Context): void {

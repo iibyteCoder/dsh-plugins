@@ -14,11 +14,30 @@
 export const CLIENT_NAME = 'dsh-session-hub'
 
 /**
- * Cordis services required before this browser half may register anything.
- * `slots` is the UI slot registry the Plugins page declares its configuration
- * slot in; no other service is touched by the skeleton.
+ * Cordis services this browser half needs before it may register anything.
+ *
+ * Cordis exposes a service on a plugin context only after the plugin injects
+ * it: reading `ctx.<service>` without the matching entry throws. The settings
+ * bridge (`transport/host.ts`) reads all of these off the context, so they are
+ * listed here:
+ *
+ * - `slots` — the UI slot registry the Plugins page declares its configuration
+ *   slot in;
+ * - `configForms` — the settings provider's shared forms (`get`, `describe`);
+ * - `settingsSchema` — the same provider's schema rehydrator;
+ * - `remote` + `remote.settings` — the gateway's settings namespace (`mutate`,
+ *   `replace`, `describe`).
+ *
+ * A profile without the settings provider therefore does not mount this
+ * browser half at all; there is nothing for the configuration page to show.
  */
-export const CLIENT_INJECT: readonly string[] = ['slots']
+export const CLIENT_INJECT: readonly string[] = [
+  'slots',
+  'configForms',
+  'settingsSchema',
+  'remote',
+  'remote.settings',
+]
 
 /**
  * The slot a bundle's own configuration registers into: `kind: 'keyed'`,
