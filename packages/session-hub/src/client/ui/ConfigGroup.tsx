@@ -1,8 +1,10 @@
 /**
- * The detail panel of the selected configuration group.
+ * The detail panel of one configuration group.
  *
- * The page keeps a rail of the eleven groups; this component renders the one
- * the user picked: its accent icon tile, Chinese title, mono tool id, a change
+ * The page keeps a rail of the eleven groups; the panels of all of them are
+ * rendered into one grid cell and this component receives `active` to say
+ * whether it is the visible one (see `styles.ts` for why they are stacked).
+ * It renders the accent icon tile, Chinese title, mono tool id, a change
  * badge and a disabled tag, the description, a "reset this group" action, and
  * the field rows.
  *
@@ -42,6 +44,14 @@ export interface ConfigGroupProps {
   readonly draft: ReadonlyMap<string, unknown>
   /** Whether every control refuses input (read-only document, or a save in flight). */
   readonly disabled: boolean
+  /**
+   * Whether this group is the one the rail has selected.
+   *
+   * Every group panel stays mounted in the same grid cell so the column's
+   * height is the tallest panel's and never jumps on a switch; this flag only
+   * toggles which panel is visible and interactive.
+   */
+  readonly active: boolean
   /** Report one field's new value. */
   readonly onFieldChange: (path: readonly string[], value: unknown) => void
   /** Reset this group's section to the inherited values. */
@@ -152,13 +162,18 @@ function GroupField({ field, draft, disabled, onFieldChange }: GroupFieldProps):
  * @returns the panel card.
  */
 export function ConfigGroup(props: ConfigGroupProps): ReactElement {
-  const { group, draft, disabled, onFieldChange, onReset } = props
+  const { group, draft, disabled, active, onFieldChange, onReset } = props
   const changed = changeCount(group.fields, draft)
   const badge = groupChangeLabel(changed)
   const switchedOff = groupDisabled(group, draft)
 
   return (
-    <section className={CONFIG_CLASS.panel} aria-label={group.title}>
+    <section
+      className={CONFIG_CLASS.panel}
+      data-active={active ? 'true' : 'false'}
+      aria-hidden={active ? undefined : 'true'}
+      aria-label={group.title}
+    >
       <header className={CONFIG_CLASS.panelHead}>
         <span className={CONFIG_CLASS.panelIcon}>
           <GroupIcon groupId={group.id} size={21} />

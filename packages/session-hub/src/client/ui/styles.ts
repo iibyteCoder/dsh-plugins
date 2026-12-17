@@ -101,7 +101,9 @@ export const CONFIG_CLASS = {
   railBadge: 'shub-config__rail-badge',
   /** Hairline separating the tools from the plugin-wide group. */
   railSep: 'shub-config__rail-sep',
-  /** The selected tool's detail panel. */
+  /** The stacked detail panels: every group is rendered in the same grid cell. */
+  panels: 'shub-config__panels',
+  /** One group's detail panel. */
   panel: 'shub-config__panel',
   /** The panel header: icon tile, title row, description, reset. */
   panelHead: 'shub-config__panel-head',
@@ -491,12 +493,32 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   background: var(--shub-border);
 }
 
+/*
+ * Every group panel is rendered into the same grid cell (row 1, column 1) and
+ * only the active one is visible. The row therefore sizes to the tallest panel
+ * once and does not change when the user switches tools — the page height stays
+ * put instead of jumping with each group's field count. Visibility (not
+ * display) keeps the cell occupied; a hidden panel is also out of the tab order
+ * and the accessibility tree.
+ */
+.${CONFIG_CLASS.panels} {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
 .${CONFIG_CLASS.panel} {
+  grid-area: 1 / 1;
+  visibility: hidden;
+  pointer-events: none;
   border: 1px solid var(--shub-border);
   border-radius: 18px;
   background: var(--shub-card);
   box-shadow: var(--shub-shadow);
   overflow: hidden;
+}
+.${CONFIG_CLASS.panel}[data-active='true'] {
+  visibility: visible;
+  pointer-events: auto;
 }
 .${CONFIG_CLASS.panelHead} {
   display: flex;

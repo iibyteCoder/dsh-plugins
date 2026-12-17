@@ -650,4 +650,14 @@ describe('stylesheet', () => {
       'mounting must refresh an existing <style> element to the current stylesheet',
     )
   })
+
+  test('all panels share one grid cell so switching groups never changes the page height', () => {
+    const source = readFileSync(new URL('../../src/client/ui/ConfigPanel.tsx', import.meta.url), 'utf8')
+
+    assert.ok(CONFIG_STYLESHEET.includes('grid-area: 1 / 1'), 'panels must stack in one grid cell')
+    assert.ok(CONFIG_STYLESHEET.includes("data-active='true'"), 'visibility is driven by data-active')
+    assert.ok(CONFIG_STYLESHEET.includes('visibility: hidden'), 'inactive panels keep their cell but are hidden')
+    assert.ok(source.includes('CONFIG_CLASS.panels'), 'the panel column renders the stacked-panel wrapper')
+    assert.ok(source.includes('groups.map((group) => ('), 'every group panel is rendered, not only the selected one')
+  })
 })

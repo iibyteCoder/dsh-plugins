@@ -10,8 +10,8 @@
  * └─ ConfigSection   the console: hero band, tool rail, detail panel, notice
  *    ├─ hero         eyebrow · title · subtitle · stat chips · 重置全部 · 保存
  *    ├─ rail         the 11 groups: icon, title, mono id, change count, enabled dot
- *    ├─ ConfigGroup  the selected group's panel
- *    │  └─ FieldControl × its leaves (54 across the page: 47 tool + 7 global)
+ *    ├─ panels       all 11 ConfigGroups stacked in one grid cell; `active` toggles visibility
+ *    │  └─ FieldControl × the active group's leaves (54 across the page: 47 tool + 7 global)
  *    └─ notice bar   what a failed save means, and the reload that fixes it
  * ```
  *
@@ -22,6 +22,15 @@
  * selection is local UI state — switching groups never changes the draft, which
  * is keyed by field path, so edits staged under one group survive a visit to
  * another.
+ *
+ * ## Why every panel stays mounted
+ *
+ * The groups have different field counts and therefore different heights. If
+ * only the selected panel were rendered, switching groups would resize the
+ * right column and make the page jump under the pointer. All panels are
+ * rendered into the same grid cell instead: the cell is as tall as the tallest
+ * group at all times, and a switch only flips `data-active` (visibility). The
+ * hidden panels are out of the tab order and the accessibility tree.
  *
  * The plugin-wide group (`general`) sits after a hairline at the bottom of the
  * rail and has no enabled dot. A group's rail dot reflects the value its
@@ -394,13 +403,25 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
                         </Fragment>
                       ))}
                     </nav>
-                    <ConfigGroup
-                      group={selected}
-                      draft={draft}
-                      disabled={busy}
-                      onFieldChange={editField}
-                      onReset={() => { resetGroup(selected) }}
-                    />
+                    {/*
+                      Every panel is rendered into the same grid cell; `active`
+                      only toggles visibility. The column is therefore as tall
+                      as the tallest group at all times and switching tools
+                      never changes the page height.
+                    */}
+                    <div className={CONFIG_CLASS.panels}>
+                      {groups.map((group) => (
+                        <ConfigGroup
+                          key={group.id}
+                          group={group}
+                          draft={draft}
+                          disabled={busy}
+                          active={group.id === selected.id}
+                          onFieldChange={editField}
+                          onReset={() => { resetGroup(group) }}
+                        />
+                      ))}
+                    </div>
                   </div>
                 )}
             </ConfigBoundary>
