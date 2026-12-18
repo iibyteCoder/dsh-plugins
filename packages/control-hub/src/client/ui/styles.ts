@@ -27,14 +27,14 @@
  * Colour comes from the Host tokens where the Host has the notion
  * (`--dsw-alias-label-*`, `--dsw-alias-bg-layer-*`, `--dsw-alias-border-*`,
  * `--dsw-alias-state-success-primary`, `--dsw-alias-state-error-primary`), and
- * from one local accent pair — `--shub-accent` / `--shub-primary-grad` — that
+ * from one local accent pair — `--control-hub-accent` / `--control-hub-primary-grad` — that
  * follows the Host's DeepSeek-blue static palette in light mode and brightens
  * under `body[data-ds-dark-theme]`. Layout uses the Host's radius scale
  * (`--dsw-radius-*`) and mono stack (`--ds-font-family-code`), with a neutral
  * fallback so a renamed token degrades to readable text instead of invisible
  * text.
  *
- * Every class name is prefixed `shub-config`, so nothing here can collide with
+ * Every class name is prefixed `control-hub-config`, so nothing here can collide with
  * the Host's own class names, and the strings live in {@link CONFIG_CLASS}
  * rather than in the `.tsx` files where they could drift apart.
  */
@@ -47,150 +47,150 @@
  */
 export const CONFIG_CLASS = {
   /** Section root. */
-  root: 'shub-config',
+  root: 'control-hub-config',
   /** The tinted hero band: title, subtitle, stat chips, actions. */
-  hero: 'shub-config__hero',
+  hero: 'control-hub-config__hero',
   /** The hero's text column. */
-  heroMain: 'shub-config__hero-main',
+  heroMain: 'control-hub-config__hero-main',
   /** Small uppercase line above the title. */
-  eyebrow: 'shub-config__eyebrow',
+  eyebrow: 'control-hub-config__eyebrow',
   /** Section title. */
-  title: 'shub-config__title',
+  title: 'control-hub-config__title',
   /** The one-sentence subtitle under the title. */
-  subtitle: 'shub-config__subtitle',
+  subtitle: 'control-hub-config__subtitle',
   /** The stat chip row under the subtitle. */
-  stats: 'shub-config__stats',
+  stats: 'control-hub-config__stats',
   /** One stat chip: a bold number and its label. */
-  stat: 'shub-config__stat',
+  stat: 'control-hub-config__stat',
   /** The accent-tinted stat chip (the tool count and a dirty unsaved count). */
-  statAccent: 'shub-config__stat--accent',
+  statAccent: 'control-hub-config__stat--accent',
   /** The hero's right column holding the action buttons. */
-  heroActions: 'shub-config__hero-actions',
+  heroActions: 'control-hub-config__hero-actions',
   /** Action cluster: reset all and save. */
-  actions: 'shub-config__actions',
+  actions: 'control-hub-config__actions',
   /** A button (secondary by default). */
-  button: 'shub-config__button',
+  button: 'control-hub-config__button',
   /** The save button, the one emphasized action. */
-  buttonPrimary: 'shub-config__button--primary',
+  buttonPrimary: 'control-hub-config__button--primary',
   /** A quiet text action: the group reset. */
-  buttonQuiet: 'shub-config__button--quiet',
+  buttonQuiet: 'control-hub-config__button--quiet',
   /** Transient "✓ 已保存" confirmation beside the actions. */
-  saved: 'shub-config__saved',
+  saved: 'control-hub-config__saved',
   /** A line of copy standing in for the form (loading, unavailable, empty). */
-  message: 'shub-config__message',
+  message: 'control-hub-config__message',
   /** The read-only line above the console. */
-  readOnly: 'shub-config__read-only',
+  readOnly: 'control-hub-config__read-only',
   /** The save-failure notice bar (message + reload). */
-  noticeBar: 'shub-config__notice-bar',
+  noticeBar: 'control-hub-config__notice-bar',
   /** The save-failure notice text. */
-  notice: 'shub-config__notice',
+  notice: 'control-hub-config__notice',
   /** The fixed-height console card holding the rail and the panel. */
-  console: 'shub-config__console',
+  console: 'control-hub-config__console',
   /** The left tool rail (a flex column: label, scrolling list, pinned footer). */
-  rail: 'shub-config__rail',
+  rail: 'control-hub-config__rail',
   /** The rail's small "工具" heading and its bulk actions. */
-  railLabel: 'shub-config__rail-label',
+  railLabel: 'control-hub-config__rail-label',
   /** A bulk enable/disable text action in the rail heading. */
-  railBulk: 'shub-config__rail-bulk',
+  railBulk: 'control-hub-config__rail-bulk',
   /** The scrolling list of the ten tool rows. */
-  railList: 'shub-config__rail-list',
+  railList: 'control-hub-config__rail-list',
   /** One rail row: a select button plus (for tools) a switch. */
-  railItem: 'shub-config__rail-item',
+  railItem: 'control-hub-config__rail-item',
   /** The selected rail row. */
-  railItemActive: 'shub-config__rail-item--active',
+  railItemActive: 'control-hub-config__rail-item--active',
   /** A rail row whose tool is switched off. */
-  railItemOff: 'shub-config__rail-item--off',
+  railItemOff: 'control-hub-config__rail-item--off',
   /** The rail row's label area: icon tile, title, badge. */
-  railSelect: 'shub-config__rail-select',
+  railSelect: 'control-hub-config__rail-select',
   /** The rail row's inline-SVG icon tile. */
-  railIcon: 'shub-config__rail-icon',
+  railIcon: 'control-hub-config__rail-icon',
   /** The rail row's Chinese title. */
-  railTitle: 'shub-config__rail-title',
+  railTitle: 'control-hub-config__rail-title',
   /** The rail row's staged-change count badge. */
-  railBadge: 'shub-config__rail-badge',
+  railBadge: 'control-hub-config__rail-badge',
   /** The "全局" tag on the plugin-wide group's row. */
-  railGlobalTag: 'shub-config__rail-global-tag',
+  railGlobalTag: 'control-hub-config__rail-global-tag',
   /** The pinned footer holding the plugin-wide group's row. */
-  railFoot: 'shub-config__rail-foot',
+  railFoot: 'control-hub-config__rail-foot',
   /** One group's detail panel (the right pane of the console). */
-  panel: 'shub-config__panel',
+  panel: 'control-hub-config__panel',
   /** The panel header: icon tile, title row, description, reset. */
-  panelHead: 'shub-config__panel-head',
+  panelHead: 'control-hub-config__panel-head',
   /** The panel header's accent icon tile. */
-  panelIcon: 'shub-config__panel-icon',
+  panelIcon: 'control-hub-config__panel-icon',
   /** The panel header's text column. */
-  panelHeading: 'shub-config__panel-heading',
+  panelHeading: 'control-hub-config__panel-heading',
   /** Title line: title, mono id, change badge, disabled tag. */
-  panelTitleRow: 'shub-config__panel-title-row',
+  panelTitleRow: 'control-hub-config__panel-title-row',
   /** The panel title. */
-  panelTitle: 'shub-config__panel-title',
+  panelTitle: 'control-hub-config__panel-title',
   /** A mono code chip (`session_list`, `enabled`). */
-  code: 'shub-config__code',
+  code: 'control-hub-config__code',
   /** The panel header's one-line description. */
-  panelDesc: 'shub-config__panel-desc',
+  panelDesc: 'control-hub-config__panel-desc',
   /** The group's "已改 N 项" change badge. */
-  badge: 'shub-config__badge',
+  badge: 'control-hub-config__badge',
   /** The "已改" tag beside a field with a staged value. */
-  tag: 'shub-config__tag',
+  tag: 'control-hub-config__tag',
   /** The muted "已停用" tag beside a tool whose `enabled` reads false. */
-  tagMuted: 'shub-config__tag--muted',
+  tagMuted: 'control-hub-config__tag--muted',
   /** The one-line note above the fields while the selected tool is switched off. */
-  disabledNote: 'shub-config__disabled-note',
+  disabledNote: 'control-hub-config__disabled-note',
   /** The wrapper of the field list; carries the bottom fade. */
-  fieldsWrap: 'shub-config__fields-wrap',
+  fieldsWrap: 'control-hub-config__fields-wrap',
   /** The field list: the console's only scrolling region. */
-  fields: 'shub-config__fields',
+  fields: 'control-hub-config__fields',
   /** One field row: label/key/hint on the left, control on the right. */
-  field: 'shub-config__field',
+  field: 'control-hub-config__field',
   /** A field row whose control needs the full width (a string list). */
-  fieldWide: 'shub-config__field--wide',
+  fieldWide: 'control-hub-config__field--wide',
   /** The field's text column. */
-  fieldInfo: 'shub-config__field-info',
+  fieldInfo: 'control-hub-config__field-info',
   /** The line holding the label, code key and optional changed tag. */
-  fieldLabelRow: 'shub-config__field-label-row',
+  fieldLabelRow: 'control-hub-config__field-label-row',
   /** The field label. */
-  label: 'shub-config__label',
+  label: 'control-hub-config__label',
   /** The field's code key in monospace. */
-  fieldKey: 'shub-config__field-key',
+  fieldKey: 'control-hub-config__field-key',
   /** The combined description + default/range hint under the label. */
-  hint: 'shub-config__hint',
+  hint: 'control-hub-config__hint',
   /** The wrapper that places one control. */
-  control: 'shub-config__control',
+  control: 'control-hub-config__control',
   /** A text, number, or select input. */
-  input: 'shub-config__input',
+  input: 'control-hub-config__input',
   /** A select. */
-  inputSelect: 'shub-config__input--select',
+  inputSelect: 'control-hub-config__input--select',
   /** A number input. */
-  inputNumber: 'shub-config__input--number',
+  inputNumber: 'control-hub-config__input--number',
   /** A plain text input. */
-  inputText: 'shub-config__input--text',
+  inputText: 'control-hub-config__input--text',
   /** The toggle switch track (36×20; used in the rail and in field rows). */
-  switch: 'shub-config__switch',
+  switch: 'control-hub-config__switch',
   /** The toggle switch thumb. */
-  thumb: 'shub-config__thumb',
+  thumb: 'control-hub-config__thumb',
   /** A string-list editor. */
-  list: 'shub-config__list',
+  list: 'control-hub-config__list',
   /** One string-list row. */
-  listRow: 'shub-config__list-row',
+  listRow: 'control-hub-config__list-row',
 } as const
 
 /**
  * The section's stylesheet.
  *
- * Everything in it is scoped under `.shub-config` (or its own children) and
+ * Everything in it is scoped under `.control-hub-config` (or its own children) and
  * reads the Host's tokens, so it follows the active theme and cannot leak into
  * the Plugins page around it.
  */
 export const CONFIG_STYLESHEET = `
 .${CONFIG_CLASS.root} {
-  --shub-accent: rgb(65, 118, 230);
-  --shub-accent-soft: color-mix(in srgb, var(--shub-accent) 12%, transparent);
-  --shub-accent-line: color-mix(in srgb, var(--shub-accent) 30%, transparent);
-  --shub-primary-grad: linear-gradient(135deg, rgb(86, 134, 254), rgb(47, 94, 209));
-  --shub-border: var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
-  --shub-card: var(--dsw-alias-bg-layer-1, #ffffff);
-  --shub-shadow: 0 1px 2px rgba(15, 17, 21, 0.05), 0 22px 48px -32px rgba(15, 17, 21, 0.45);
-  --shub-mono: var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace);
+  --control-hub-accent: rgb(65, 118, 230);
+  --control-hub-accent-soft: color-mix(in srgb, var(--control-hub-accent) 12%, transparent);
+  --control-hub-accent-line: color-mix(in srgb, var(--control-hub-accent) 30%, transparent);
+  --control-hub-primary-grad: linear-gradient(135deg, rgb(86, 134, 254), rgb(47, 94, 209));
+  --control-hub-border: var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
+  --control-hub-card: var(--dsw-alias-bg-layer-1, #ffffff);
+  --control-hub-shadow: 0 1px 2px rgba(15, 17, 21, 0.05), 0 22px 48px -32px rgba(15, 17, 21, 0.45);
+  --control-hub-mono: var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace);
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -199,9 +199,9 @@ export const CONFIG_STYLESHEET = `
   line-height: 1.5;
 }
 body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
-  --shub-accent: rgb(122, 170, 255);
-  --shub-primary-grad: linear-gradient(135deg, rgb(122, 170, 255), rgb(65, 118, 230));
-  --shub-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 22px 48px -32px rgba(0, 0, 0, 0.9);
+  --control-hub-accent: rgb(122, 170, 255);
+  --control-hub-primary-grad: linear-gradient(135deg, rgb(122, 170, 255), rgb(65, 118, 230));
+  --control-hub-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 22px 48px -32px rgba(0, 0, 0, 0.9);
 }
 
 .${CONFIG_CLASS.hero} {
@@ -213,19 +213,19 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   gap: 24px;
   padding: 17px 22px 15px;
   border-radius: 20px;
-  border: 1px solid var(--shub-accent-line);
+  border: 1px solid var(--control-hub-accent-line);
   background:
-    radial-gradient(760px 280px at 86% -40%, color-mix(in srgb, var(--shub-accent) 26%, transparent), transparent 65%),
-    radial-gradient(520px 220px at 4% -30%, color-mix(in srgb, var(--shub-accent) 12%, transparent), transparent 70%),
+    radial-gradient(760px 280px at 86% -40%, color-mix(in srgb, var(--control-hub-accent) 26%, transparent), transparent 65%),
+    radial-gradient(520px 220px at 4% -30%, color-mix(in srgb, var(--control-hub-accent) 12%, transparent), transparent 70%),
     linear-gradient(180deg, var(--dsw-alias-bg-layer-1, #ffffff), var(--dsw-alias-bg-layer-1, #ffffff));
-  box-shadow: var(--shub-shadow);
+  box-shadow: var(--control-hub-shadow);
 }
 .${CONFIG_CLASS.hero}::before {
   content: '';
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background-image: radial-gradient(circle, color-mix(in srgb, var(--shub-accent) 26%, transparent) 1px, transparent 1px);
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--control-hub-accent) 26%, transparent) 1px, transparent 1px);
   background-size: 15px 15px;
   -webkit-mask-image: radial-gradient(420px 200px at 88% 0%, #000, transparent 72%);
   mask-image: radial-gradient(420px 200px at 88% 0%, #000, transparent 72%);
@@ -240,7 +240,7 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--shub-accent);
+  color: var(--control-hub-accent);
 }
 .${CONFIG_CLASS.title} {
   margin: 4px 0 0;
@@ -268,7 +268,7 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   gap: 5px;
   padding: 4px 10px;
   border-radius: 10px;
-  border: 1px solid var(--shub-border);
+  border: 1px solid var(--control-hub-border);
   background: color-mix(in srgb, var(--dsw-alias-bg-base, #ffffff) 72%, transparent);
 }
 .${CONFIG_CLASS.stat} b {
@@ -282,12 +282,12 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   color: var(--dsw-alias-label-secondary, #4b5158);
 }
 .${CONFIG_CLASS.statAccent} {
-  border-color: var(--shub-accent-line);
-  background: var(--shub-accent-soft);
+  border-color: var(--control-hub-accent-line);
+  background: var(--control-hub-accent-soft);
 }
 .${CONFIG_CLASS.statAccent} b,
 .${CONFIG_CLASS.statAccent} span {
-  color: var(--shub-accent);
+  color: var(--control-hub-accent);
 }
 .${CONFIG_CLASS.heroActions} {
   position: relative;
@@ -310,7 +310,7 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   height: 36px;
   padding: 0 16px;
   border-radius: 10px;
-  border: 1px solid var(--shub-border);
+  border: 1px solid var(--control-hub-border);
   background: var(--dsw-alias-bg-layer-1, #ffffff);
   color: var(--dsw-alias-label-primary, #1f2329);
   font: inherit;
@@ -328,17 +328,17 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   cursor: default;
 }
 .${CONFIG_CLASS.button}:focus-visible {
-  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--shub-accent));
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--control-hub-accent));
   outline-offset: 2px;
 }
 .${CONFIG_CLASS.buttonPrimary} {
   border-color: transparent;
-  background: var(--shub-primary-grad);
+  background: var(--control-hub-primary-grad);
   color: #ffffff;
-  box-shadow: 0 10px 20px -10px color-mix(in srgb, var(--shub-accent) 80%, transparent);
+  box-shadow: 0 10px 20px -10px color-mix(in srgb, var(--control-hub-accent) 80%, transparent);
 }
 .${CONFIG_CLASS.buttonPrimary}:hover:not(:disabled) {
-  background: var(--shub-primary-grad);
+  background: var(--control-hub-primary-grad);
   filter: brightness(1.06);
 }
 .${CONFIG_CLASS.buttonQuiet} {
@@ -372,7 +372,7 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
 .${CONFIG_CLASS.readOnly} {
   margin: 0;
   padding: 10px 14px;
-  border: 1px solid var(--shub-border);
+  border: 1px solid var(--control-hub-border);
   border-radius: var(--dsw-radius-md, 12px);
   background: var(--dsw-alias-bg-layer-2, rgba(0, 0, 0, 0.03));
   font-size: 12.5px;
@@ -410,10 +410,10 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   display: grid;
   grid-template-columns: 252px minmax(0, 1fr);
   height: clamp(560px, 66vh, 640px);
-  border: 1px solid var(--shub-border);
+  border: 1px solid var(--control-hub-border);
   border-radius: 18px;
-  background: var(--shub-card);
-  box-shadow: var(--shub-shadow);
+  background: var(--control-hub-card);
+  box-shadow: var(--control-hub-shadow);
   overflow: hidden;
 }
 .${CONFIG_CLASS.rail} {
@@ -422,8 +422,8 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   min-width: 0;
   min-height: 0;
   padding: 10px 8px 8px;
-  border-right: 1px solid var(--shub-border);
-  background: color-mix(in srgb, var(--shub-accent) 4%, var(--dsw-alias-bg-layer-1, #ffffff));
+  border-right: 1px solid var(--control-hub-border);
+  background: color-mix(in srgb, var(--control-hub-accent) 4%, var(--dsw-alias-bg-layer-1, #ffffff));
   overflow: hidden;
 }
 .${CONFIG_CLASS.railLabel} {
@@ -448,7 +448,7 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
-  color: var(--shub-accent);
+  color: var(--control-hub-accent);
   cursor: pointer;
 }
 .${CONFIG_CLASS.railBulk} + .${CONFIG_CLASS.railBulk} {
@@ -462,7 +462,7 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   cursor: default;
 }
 .${CONFIG_CLASS.railBulk}:focus-visible {
-  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--shub-accent));
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--control-hub-accent));
   outline-offset: 2px;
   border-radius: 3px;
 }
@@ -491,10 +491,10 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   flex: none;
   margin-top: 8px;
   padding-top: 8px;
-  border-top: 1px solid var(--shub-border);
+  border-top: 1px solid var(--control-hub-border);
 }
 .${CONFIG_CLASS.railFoot} .${CONFIG_CLASS.railItem} {
-  background: color-mix(in srgb, var(--shub-accent) 3%, transparent);
+  background: color-mix(in srgb, var(--control-hub-accent) 3%, transparent);
 }
 .${CONFIG_CLASS.railItem} {
   display: flex;
@@ -508,8 +508,8 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.04));
 }
 .${CONFIG_CLASS.railItemActive} {
-  background: linear-gradient(135deg, var(--shub-accent-soft), transparent 130%);
-  box-shadow: inset 0 0 0 1px var(--shub-accent-line);
+  background: linear-gradient(135deg, var(--control-hub-accent-soft), transparent 130%);
+  box-shadow: inset 0 0 0 1px var(--control-hub-accent-line);
 }
 .${CONFIG_CLASS.railItemOff} .${CONFIG_CLASS.railTitle} {
   color: var(--dsw-alias-label-secondary, #4b5158);
@@ -533,7 +533,7 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   border-radius: 9px;
 }
 .${CONFIG_CLASS.railSelect}:focus-visible {
-  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--shub-accent));
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--control-hub-accent));
   outline-offset: 1px;
 }
 .${CONFIG_CLASS.railIcon} {
@@ -544,14 +544,14 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--shub-border);
+  border: 1px solid var(--control-hub-border);
   background: var(--dsw-alias-bg-layer-2, rgba(0, 0, 0, 0.03));
   color: var(--dsw-alias-label-secondary, #4b5158);
 }
 .${CONFIG_CLASS.railItemActive} .${CONFIG_CLASS.railIcon} {
-  background: var(--shub-accent-soft);
-  border-color: var(--shub-accent-line);
-  color: var(--shub-accent);
+  background: var(--control-hub-accent-soft);
+  border-color: var(--control-hub-accent-line);
+  color: var(--control-hub-accent);
 }
 .${CONFIG_CLASS.railTitle} {
   flex: 1;
@@ -570,8 +570,8 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   flex: none;
   padding: 1px 6px;
   border-radius: 999px;
-  background: var(--shub-accent-soft);
-  color: var(--shub-accent);
+  background: var(--control-hub-accent-soft);
+  color: var(--control-hub-accent);
   font-size: 10.5px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -580,7 +580,7 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   flex: none;
   padding: 1px 6px;
   border-radius: 999px;
-  border: 1px solid var(--shub-border);
+  border: 1px solid var(--control-hub-border);
   font-size: 10px;
   color: var(--dsw-alias-label-tertiary, #6b7280);
 }
@@ -590,7 +590,7 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: var(--shub-card);
+  background: var(--control-hub-card);
 }
 .${CONFIG_CLASS.panelHead} {
   flex: none;
@@ -598,8 +598,8 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   align-items: center;
   gap: 14px;
   padding: 16px 20px 14px;
-  border-bottom: 1px solid var(--shub-border);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--shub-accent) 6%, transparent), transparent);
+  border-bottom: 1px solid var(--control-hub-border);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--control-hub-accent) 6%, transparent), transparent);
 }
 .${CONFIG_CLASS.panelIcon} {
   flex: none;
@@ -609,9 +609,9 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--shub-accent);
-  background: linear-gradient(135deg, color-mix(in srgb, var(--shub-accent) 24%, transparent), color-mix(in srgb, var(--shub-accent) 6%, transparent));
-  border: 1px solid var(--shub-accent-line);
+  color: var(--control-hub-accent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--control-hub-accent) 24%, transparent), color-mix(in srgb, var(--control-hub-accent) 6%, transparent));
+  border: 1px solid var(--control-hub-accent-line);
 }
 .${CONFIG_CLASS.panelHeading} {
   flex: 1;
@@ -630,11 +630,11 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   line-height: 1.4;
 }
 .${CONFIG_CLASS.code} {
-  font-family: var(--shub-mono);
+  font-family: var(--control-hub-mono);
   font-size: 11px;
   padding: 2px 6px;
   border-radius: 6px;
-  border: 1px solid var(--shub-border);
+  border: 1px solid var(--control-hub-border);
   background: var(--dsw-alias-bg-layer-2, rgba(0, 0, 0, 0.03));
   color: var(--dsw-alias-label-secondary, #4b5158);
 }
@@ -647,8 +647,8 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
 .${CONFIG_CLASS.badge} {
   padding: 2px 8px;
   border-radius: 999px;
-  background: var(--shub-accent-soft);
-  color: var(--shub-accent);
+  background: var(--control-hub-accent-soft);
+  color: var(--control-hub-accent);
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
@@ -656,15 +656,15 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
 .${CONFIG_CLASS.tag} {
   padding: 0 6px;
   border-radius: 999px;
-  background: var(--shub-accent-soft);
-  color: var(--shub-accent);
+  background: var(--control-hub-accent-soft);
+  color: var(--control-hub-accent);
   font-size: 10.5px;
   font-weight: 600;
   white-space: nowrap;
 }
 .${CONFIG_CLASS.tagMuted} {
   background: var(--dsw-alias-bg-layer-2, rgba(0, 0, 0, 0.03));
-  border: 1px solid var(--shub-border);
+  border: 1px solid var(--control-hub-border);
   color: var(--dsw-alias-label-secondary, #4b5158);
 }
 .${CONFIG_CLASS.disabledNote} {
@@ -672,7 +672,7 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   margin: 10px 20px 0;
   padding: 8px 12px;
   border-radius: 10px;
-  border: 1px solid var(--shub-border);
+  border: 1px solid var(--control-hub-border);
   background: var(--dsw-alias-bg-layer-2, rgba(0, 0, 0, 0.03));
   font-size: 12px;
   line-height: 1.5;
@@ -698,7 +698,7 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   bottom: 0;
   height: 22px;
   pointer-events: none;
-  background: linear-gradient(180deg, transparent, var(--shub-card));
+  background: linear-gradient(180deg, transparent, var(--control-hub-card));
 }
 .${CONFIG_CLASS.fields} {
   flex: 1;
@@ -725,7 +725,7 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   padding: 14px 0;
 }
 .${CONFIG_CLASS.field} + .${CONFIG_CLASS.field} {
-  border-top: 1px solid var(--shub-border);
+  border-top: 1px solid var(--control-hub-border);
 }
 .${CONFIG_CLASS.fieldWide} {
   flex-direction: column;
@@ -748,7 +748,7 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   line-height: 1.5;
 }
 .${CONFIG_CLASS.fieldKey} {
-  font-family: var(--shub-mono);
+  font-family: var(--control-hub-mono);
   font-size: 10.5px;
   color: var(--dsw-alias-label-tertiary, #6b7280);
 }
@@ -786,8 +786,8 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
 }
 .${CONFIG_CLASS.input}:focus-visible {
   outline: none;
-  border-color: var(--shub-accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--shub-accent) 22%, transparent);
+  border-color: var(--control-hub-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--control-hub-accent) 22%, transparent);
 }
 .${CONFIG_CLASS.input}:disabled {
   opacity: 0.6;
@@ -826,15 +826,15 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   transition: background-color 0.16s ease, box-shadow 0.16s ease;
 }
 .${CONFIG_CLASS.switch}[aria-checked='true'] {
-  background: var(--shub-primary-grad);
-  box-shadow: 0 4px 10px -4px color-mix(in srgb, var(--shub-accent) 75%, transparent);
+  background: var(--control-hub-primary-grad);
+  box-shadow: 0 4px 10px -4px color-mix(in srgb, var(--control-hub-accent) 75%, transparent);
 }
 .${CONFIG_CLASS.switch}:disabled {
   opacity: 0.5;
   cursor: default;
 }
 .${CONFIG_CLASS.switch}:focus-visible {
-  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--shub-accent));
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--control-hub-accent));
   outline-offset: 2px;
 }
 .${CONFIG_CLASS.thumb} {
@@ -879,7 +879,7 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   }
   .${CONFIG_CLASS.rail} {
     border-right: 0;
-    border-bottom: 1px solid var(--shub-border);
+    border-bottom: 1px solid var(--control-hub-border);
     padding: 8px 10px;
     overflow: visible;
   }

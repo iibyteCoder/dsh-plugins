@@ -116,8 +116,8 @@ export interface ConfigCopy {
 
 /** The section's copy, in one place so the two child components cannot drift apart. */
 export const CONFIG_COPY: ConfigCopy = {
-  eyebrow: 'SESSION HUB · 插件配置',
-  title: '会话管理器配置',
+  eyebrow: 'CONTROL HUB · 插件配置',
+  title: '控制枢纽配置',
   subtitle: '控制 10 个会话工具是否启用、能查看和操作哪些会话，以及创建、发送、唤醒和等待时的行为。修改后点击保存立即生效，无需重启。',
   railLabel: '工具',
   statTools: '个工具',

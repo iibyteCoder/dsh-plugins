@@ -341,8 +341,8 @@ describe('section copy', () => {
   test('the copy the card specified is the copy the page renders', () => {
     assert.equal(CONFIG_COPY.loading, '配置加载中…')
     assert.equal(CONFIG_COPY.unavailable, '配置服务不可用')
-    assert.equal(CONFIG_COPY.title, '会话管理器配置')
-    assert.equal(CONFIG_COPY.eyebrow, 'SESSION HUB · 插件配置')
+    assert.equal(CONFIG_COPY.title, '控制枢纽配置')
+    assert.equal(CONFIG_COPY.eyebrow, 'CONTROL HUB · 插件配置')
     assert.equal(CONFIG_COPY.railLabel, '工具')
     assert.equal(CONFIG_COPY.statTools, '个工具')
     assert.equal(CONFIG_COPY.statEnabled, '已启用')
@@ -661,7 +661,7 @@ describe('field groups', () => {
 describe('stylesheet', () => {
   test('every rendered class name is scoped to this section', () => {
     for (const name of Object.values(CONFIG_CLASS)) {
-      assert.ok(name.startsWith('shub-config'), `${name} is not scoped to the section`)
+      assert.ok(name.startsWith('control-hub-config'), `${name} is not scoped to the section`)
       assert.ok(CONFIG_STYLESHEET.includes(`.${name}`), `${name} has no rule in the stylesheet`)
     }
   })
@@ -688,7 +688,7 @@ describe('stylesheet', () => {
     }
     // The accent pair is local (the Host's brand token is neutral), and it
     // brightens under the Host's dark theme.
-    assert.ok(CONFIG_STYLESHEET.includes('--shub-accent'), 'local accent variable')
+    assert.ok(CONFIG_STYLESHEET.includes('--control-hub-accent'), 'local accent variable')
     assert.ok(CONFIG_STYLESHEET.includes('body[data-ds-dark-theme]'), 'dark-theme accent override')
   })
 
