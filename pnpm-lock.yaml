@@ -8,7 +8,7 @@ importers:
 
   .: {}
 
-  packages/session-hub:
+  packages/control-hub:
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: ~4.2.0

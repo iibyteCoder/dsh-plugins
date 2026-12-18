@@ -1,0 +1,3 @@
+- insert:
+    - id: tool-control-hub
+      name: dsh-control-hub

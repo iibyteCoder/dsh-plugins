@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Host contract drift checker for `packages/session-hub`.
+ * Host contract drift checker for `packages/control-hub`.
  *
- * `session-hub` never imports the host runtime: it restates the slice of the
+ * `control-hub` never imports the host runtime: it restates the slice of the
  * host surface it calls in `src/host/contracts.ts`, and every test runs against
  * a fake `ctx`. That makes `tsc` and the test suite a self-referential loop —
  * neither can notice that the real DSH host changed a method signature or a
@@ -39,10 +39,10 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const CONTRACTS_FILE = join(REPO_ROOT, 'packages', 'session-hub', 'src', 'host', 'contracts.ts')
+const CONTRACTS_FILE = join(REPO_ROOT, 'packages', 'control-hub', 'src', 'host', 'contracts.ts')
 
 /** The plugin manifest whose `devDependencies` must match the installed host. */
-const PLUGIN_MANIFEST = join(REPO_ROOT, 'packages', 'session-hub', 'package.json')
+const PLUGIN_MANIFEST = join(REPO_ROOT, 'packages', 'control-hub', 'package.json')
 
 /** Package roots tried inside the asar, most specific first. */
 const PACKAGE_ROOTS = ['dsh/node_modules/@deepseek-ai', 'node_modules/@deepseek-ai']
@@ -953,7 +953,7 @@ function siteLabel(site) {
 
 function renderHuman(report) {
   const lines = []
-  lines.push('Host contract drift check — packages/session-hub')
+  lines.push('Host contract drift check — packages/control-hub')
   lines.push(`  asar:      ${report.host.asar}`)
   lines.push(`  host:      ${report.host.name ?? 'unknown'} ${report.host.version ?? ''}`.trimEnd())
   lines.push(`  contracts: ${report.contractsFile}`)
