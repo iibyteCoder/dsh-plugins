@@ -4,7 +4,7 @@
 
 ## 项目定位
 
-- 目标宿主：DSH `0.3.0-rc.1`（插件的 `devDependencies` 与宿主版本一一对应，见 [control-hub 文档的「宿主版本对应」](./packages/control-hub/README.md#宿主版本对应)）；运行时要求 Node.js >= 20。
+- 目标宿主：DSH `0.3.0-rc.2`（插件的 `devDependencies` 与宿主版本一一对应，见 [control-hub 文档的「宿主版本对应」](./packages/control-hub/README.md#宿主版本对应)）；运行时要求 Node.js >= 20。
 - 每个插件是一个独立包：独立源码、独立构建、独立测试、独立安装。
 - 插件以 `link:` 方式装进指定 DSH profile，不经过 npm 发布，改完代码重新构建并在 DSH 中重启即可生效。
 
@@ -16,10 +16,10 @@ dsh-plugins/
 │   └── workflows/
 │       └── ci.yml               # Node 20/22：install → check → build → test
 ├── packages/
-│   └── control-hub/             # 跨会话工具插件（dsh-control-hub）
+│   └── control-hub/             # 跨会话与工作区工具插件（dsh-control-hub）
 │       ├── src/                 # TypeScript 源码（唯一事实来源）
 │       ├── lib/                 # tsc 构建产物（gitignore；安装前必须构建）
-│       ├── test/                # tsx --test 测试（491 个，聚合入口 test/index.test.ts）
+│       ├── test/                # tsx --test 测试（聚合入口 test/index.test.ts）
 │       ├── cordis.patch.yml     # 向 profile 插入 tool-control-hub 的挂载补丁
 │       ├── tsconfig.json        # 类型检查配置（noEmit，覆盖 src + test）
 │       ├── tsconfig.build.json  # 构建配置：src/ → lib/
@@ -45,7 +45,7 @@ dsh-plugins/
 pnpm install   # 安装 workspace 依赖（TypeScript、tsx、宿主类型包）
 pnpm check     # tsc --noEmit，检查 src 与 test 的类型
 pnpm build     # tsc -p tsconfig.build.json，产出 packages/control-hub/lib
-pnpm test      # tsx --test，运行全部 491 个测试
+pnpm test      # tsx --test，运行全部测试
 ```
 
 根脚本通过 `pnpm -r --if-present` 递归执行各包的同名脚本，也可以在单个包目录内执行。测试使用伪造的宿主 context，不依赖真实 DSH 进程。
@@ -58,7 +58,7 @@ CI 在 `ubuntu-latest` 上使用 Node 20 与 22，依次执行 `pnpm install --f
 
 `scripts/check-host-contracts.mjs` 直接读取本机安装的 `app.asar`（宿主把每个包的 `src/*.ts` 和 `package.json` 也一起打包了），分两组检查：
 
-1. **契约面（31 条）**：把 `contracts.ts` 声明的方法和字段逐条与真实源码比对——方法存在性、参数个数、同步/异步，以及投影字段名与取值集合。
+1. **契约面（40 条：32 方法 + 8 字段）**：把 `contracts.ts` 声明的方法和字段逐条与真实源码比对——方法存在性、参数个数、同步/异步，以及投影字段名与取值集合。
 2. **依赖版本对齐（6 条）**：把 `packages/control-hub/package.json` 的 `devDependencies` 里每个 `@deepseek-ai/*` 与宿主实际发布的版本比对。`tsc` 只认 `devDependencies` 里的声明文件，插件运行时用的却是宿主里的包，两者不一致时类型系统看不到任何差异——本次升级就发生过宿主已经是 `0.3.0-rc.1`，插件还锁着 `0.2.2`。
 
 两组检查**分开计数、分开汇总**，任何一组都不会影响另一组的条数。
@@ -95,7 +95,7 @@ dsh plugin --profile <name> add link:D:\myprojects\code\dsh-plugins\packages\con
 # 3. 重启 DSH 使插件生效
 ```
 
-- 安装后目标 profile 的 `cordis.patch.yml` 中会出现 `tool-control-hub` 行；权限与行为策略写在该行的 `config` 下：`tools` 按 10 个工具分别配置（`enabled` / `scope` / `targets` / `confirm` / …），另有 `ownership` / `permission` / `filters` 三个顶层节点，见 [control-hub 文档的「配置」](./packages/control-hub/README.md#配置)。
+- 安装后目标 profile 的 `cordis.patch.yml` 中会出现 `tool-control-hub` 行；权限与行为策略写在该行的 `config` 下：`tools` 按 19 个工具分别配置（`enabled` / `scope` / `targets` / `confirm` / …），另有 `ownership` / `permission` / `filters` 三个顶层节点，见 [control-hub 文档的「配置」](./packages/control-hub/README.md#配置)。
 - 插件包不声明 `dependencies` / `peerDependencies`，宿主包由 DSH 的 runtime resolution 在运行时提供。
 - 更新代码后需要重新 `pnpm build` 并重启 DSH。
 
@@ -103,9 +103,9 @@ dsh plugin --profile <name> add link:D:\myprojects\code\dsh-plugins\packages\con
 
 | 插件 | 说明 |
 | --- | --- |
-| [`control-hub`](./packages/control-hub) | 跨会话工具：查看、创建、管理会话，并在会话之间投递、唤醒、等待和搜索。 |
+| [`control-hub`](./packages/control-hub) | 跨会话与工作区工具：查看、创建、管理会话，在会话之间投递、唤醒、等待和搜索，并管理工作区登记、排序、置顶与批量归档。 |
 
-### control-hub 的 10 个工具
+### control-hub 的 19 个工具
 
 | 工具 | 一句话说明 |
 | --- | --- |
@@ -119,8 +119,17 @@ dsh plugin --profile <name> add link:D:\myprojects\code\dsh-plugins\packages\con
 | `session_wake` | 请求目标会话立即处理消息：空闲时 followup，运行中 steer。 |
 | `session_wait` | 等待目标会话空闲，并取回其最新 assistant 回复。 |
 | `session_search` | 复用宿主 `sessionQuery` 服务搜索会话正文。 |
+| `workspace_list` | 按侧栏顺序列出工作区（标题、路径、会话数与当前标记）。 |
+| `workspace_create` | 把已存在的目录登记为工作区（不创建目录），可同时指定标题。 |
+| `workspace_rename` | 修改工作区标题（非空、不重名）。 |
+| `workspace_move` | 调整工作区在侧栏中的顺序。 |
+| `workspace_delete` | 删除工作区**登记**（不删目录与会话日志），默认需要确认。 |
+| `workspace_move_session` | 调整会话在工作区内的顺序。 |
+| `workspace_pin_session` | 置顶会话。 |
+| `workspace_unpin_session` | 取消会话置顶。 |
+| `workspace_archive_sessions` | 归档该工作区全部未归档会话（工作区保留），默认需要确认。 |
 
-权限规则、消息语义、所有权索引和已知限制见 [control-hub 文档](./packages/control-hub/README.md)。
+权限规则、消息语义、工作区管理、所有权索引和已知限制见 [control-hub 文档](./packages/control-hub/README.md)。
 
 ## 许可证
 

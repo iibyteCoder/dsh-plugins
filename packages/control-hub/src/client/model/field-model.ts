@@ -16,12 +16,18 @@
  *   a group of its own (`session_list`, `session_get`, …). A tool reads only
  *   some of the eighteen `ToolPolicy` fields, so each tool group keeps only the
  *   fields listed for it in `tool-fields.ts` ({@link TOOL_POLICY_FIELDS}), in
- *   schema order: 47 tool leaves plus the 7 plugin-wide ones make up the 54
- *   fields the page shows, instead of the 187 a raw flattening yields. A tool
- *   the table does not know falls back to showing all of its schema fields.
+ *   schema order: 58 tool leaves (47 across the ten session tools and 11
+ *   across the nine workspace tools) plus the 7 plugin-wide ones make up the
+ *   65 fields the page shows, instead of the 349 a raw flattening yields. A
+ *   tool the table does not know falls back to showing all of its schema fields.
+ * - each tool group also carries its rail section ({@link ToolSection}): the
+ *   ten `session_*` tools form the session section and the nine `workspace_*`
+ *   tools the workspace section. The section is looked up in `tool-fields.ts`
+ *   ({@link TOOL_SECTION}) and copied onto the group so the rail can split the
+ *   list without re-deriving it from tool names.
  * - every other root node (`ownership`, `permission`, `filters`) is a
  *   plugin-wide knob with one to four leaves. They share one group instead of
- *   becoming three near-empty sections next to the ten real ones.
+ *   becoming three near-empty sections next to the nineteen real ones.
  *
  * Hiding a field only hides it: the value stays in the profile. "Reset all"
  * unsets the leaves the page rendered, and a hidden field is one its tool never
@@ -61,7 +67,12 @@ import {
   type ConfigUnionNode,
 } from './schema-tree.js'
 import { fieldCopyOf, groupCopyOf, optionCopyOf, GLOBAL_GROUP_ID, type FieldCopy } from './field-copy.js'
-import { TOOLS_SECTION_KEY, TOOL_POLICY_FIELDS } from './tool-fields.js'
+import {
+  TOOLS_SECTION_KEY,
+  TOOL_POLICY_FIELDS,
+  toolSectionOf,
+  type ToolSection,
+} from './tool-fields.js'
 import type { ToolName } from '../../shared/enums.js'
 
 // The id of the plugin-wide group is defined next to its copy (field-copy.ts) so
@@ -106,6 +117,12 @@ export interface FieldDescriptor {
 export interface FieldGroup {
   /** Stable group id: the tool name, or {@link GLOBAL_GROUP_ID}. */
   readonly id: string
+  /**
+   * Which rail section the group belongs to: session tools or workspace tools.
+   * Absent for the plugin-wide group (pinned to the rail footer) and for a tool
+   * the section table does not know.
+   */
+  readonly section?: ToolSection
   /** Chinese group title, or a humanized group id when the page has no copy for it. */
   readonly title: string
   /** One sentence saying what the tool does; absent when the page has no copy for the group. */
@@ -223,8 +240,10 @@ function toolGroups(
  */
 function groupWith(id: string, fields: readonly FieldDescriptor[]): FieldGroup {
   const copy = groupCopyOf(id)
+  const section = toolSectionOf(id)
   return {
     id,
+    ...(section === undefined ? {} : { section }),
     title: copy?.title ?? humanizeLabel(id),
     ...(copy === undefined ? {} : { description: copy.description }),
     fields,
@@ -301,6 +320,7 @@ function leafField(
 ): FieldDescriptor | undefined {
   const key = leafKey(path)
   const copy = fieldCopyOf(path)
+  const tool = policyToolOf(path)
   const values = leafValues(path, value, base, schemaDefaultOf(node))
   const common = { path, relative, key, copy, values }
 
@@ -308,7 +328,7 @@ function leafField(
     return fieldDescriptor({
       ...common,
       kind: FieldControlKind.Select,
-      options: translatedOptions(key, node.options),
+      options: translatedOptions(key, node.options, tool),
       description: undefined,
       min: undefined,
       max: undefined,
@@ -371,6 +391,20 @@ function leafKey(path: readonly string[]): string {
 }
 
 /**
+ * The owning tool of one policy-field path, when the path has the
+ * `tools.<tool>.<key>` shape.
+ *
+ * Option copy is scoped by field key, and a tool-scoped override (workspace
+ * `confirm`) additionally needs the tool; a global path (`ownership.record`)
+ * has no tool and keeps the shared lookup.
+ * @param path - the leaf's path from the namespace section root.
+ * @returns the tool key, or `undefined` when the path is not a policy field.
+ */
+function policyToolOf(path: readonly string[]): string | undefined {
+  return path[0] === TOOLS_SECTION_KEY ? path[1] : undefined
+}
+
+/**
  * Map a select's schema options to their Chinese labels.
  *
  * The option's value is kept exactly as the schema spelled it — a numeric value
@@ -378,15 +412,17 @@ function leafKey(path: readonly string[]): string {
  * without copy keeps the label the schema tree derived for it.
  * @param key - the field's own key, which scopes the option vocabulary.
  * @param options - the union's options, as normalized from the schema.
+ * @param tool - the owning tool, so a tool-scoped option override can win.
  * @returns the options with translated labels, in schema order.
  */
 function translatedOptions(
   key: string,
   options: readonly ConfigEnumOption[],
+  tool: string | undefined,
 ): readonly ConfigEnumOption[] {
   return options.map((option) => ({
     value: option.value,
-    label: optionCopyOf(key, String(option.value)) ?? option.label,
+    label: optionCopyOf(key, String(option.value), tool) ?? option.label,
   }))
 }
 

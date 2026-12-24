@@ -377,7 +377,7 @@ describe('session_search', () => {
     assert.match(tool.description, /Only sessions whose cwd matches the calling session are searched\.$/)
   })
 
-  test('the registry registers ten tools by default', () => {
+  test('the registry registers nineteen tools by default', () => {
     const expected = [
       'session_list',
       'session_get',
@@ -389,6 +389,15 @@ describe('session_search', () => {
       'session_wake',
       'session_wait',
       'session_search',
+      'workspace_list',
+      'workspace_create',
+      'workspace_rename',
+      'workspace_move',
+      'workspace_delete',
+      'workspace_move_session',
+      'workspace_pin_session',
+      'workspace_unpin_session',
+      'workspace_archive_sessions',
     ]
 
     assert.deepEqual(

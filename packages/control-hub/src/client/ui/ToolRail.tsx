@@ -1,6 +1,7 @@
 /**
- * The console's left pane: the ten tools, each with its `enabled` switch, and
- * the plugin-wide group pinned to a footer.
+ * The console's left pane: the nineteen tools split into their two sections
+ * (ten session tools, nine workspace tools), each row with its `enabled`
+ * switch, and the plugin-wide group pinned to a footer.
  *
  * The rail is its own component because it answers a different question from
  * the panel: "which tools exist, which are on, which are being edited". It
@@ -11,9 +12,12 @@
  *
  * The footer is pinned by construction: the rail is a column whose middle
  * (`rail-list`) takes the remaining height and scrolls, so a short viewport
- * scrolls the tools while the plugin-wide group stays reachable. The tools are
- * single-line rows (icon tile + title + change badge + switch); the mono tool id
- * is the row's tooltip here and stays visible in the panel header.
+ * scrolls the tools while the plugin-wide group stays reachable. Inside that
+ * list the rows are grouped into two headed segments (「会话工具」/
+ * 「工作区工具」) by `toolSections()` — the rail only places what the view model
+ * returns, it does not classify tools itself. The tools are single-line rows
+ * (icon tile + title + change badge + switch); the mono tool id is the row's
+ * tooltip here and stays visible in the panel header.
  */
 import type { ReactElement } from 'react'
 import { GLOBAL_GROUP_ID, type FieldGroup } from '../model/field-model.js'
@@ -27,6 +31,7 @@ import {
   enabledFieldOf,
   groupDisabled,
   isToolGroup,
+  toolSections,
 } from './view-model.js'
 
 /** Edge length of a rail row's icon tile glyph. */
@@ -34,7 +39,7 @@ const RAIL_ICON_SIZE = 16
 
 /** What the rail needs from the page. */
 export interface ToolRailProps {
-  /** The groups the page renders: the ten tools plus (maybe) the plugin-wide group. */
+  /** The groups the page renders: the nineteen tools plus (maybe) the plugin-wide group. */
   readonly groups: readonly FieldGroup[]
   /** The id of the group whose detail panel is on the right. */
   readonly selectedId: string
@@ -123,7 +128,7 @@ function RailItem(props: RailItemProps): ReactElement {
  */
 export function ToolRail(props: ToolRailProps): ReactElement {
   const { groups, selectedId, draft, disabled, onSelect, onEnabledChange, onSetAllEnabled } = props
-  const tools = groups.filter(isToolGroup)
+  const sections = toolSections(groups)
   const globalGroup = groups.find((group) => !isToolGroup(group))
   const stats = configStats(groups, draft)
 
@@ -151,16 +156,26 @@ export function ToolRail(props: ToolRailProps): ReactElement {
         </span>
       </div>
       <div className={CONFIG_CLASS.railList}>
-        {tools.map((group) => (
-          <RailItem
-            key={group.id}
-            group={group}
-            draft={draft}
-            selected={group.id === selectedId}
-            disabled={disabled}
-            onSelect={onSelect}
-            onEnabledChange={onEnabledChange}
-          />
+        {sections.map((view) => (
+          <div
+            key={view.section}
+            className={CONFIG_CLASS.railSection}
+            role="group"
+            aria-label={view.title}
+          >
+            <div className={CONFIG_CLASS.railSectionTitle}>{view.title}</div>
+            {view.groups.map((group) => (
+              <RailItem
+                key={group.id}
+                group={group}
+                draft={draft}
+                selected={group.id === selectedId}
+                disabled={disabled}
+                onSelect={onSelect}
+                onEnabledChange={onEnabledChange}
+              />
+            ))}
+          </div>
         ))}
       </div>
       {globalGroup === undefined

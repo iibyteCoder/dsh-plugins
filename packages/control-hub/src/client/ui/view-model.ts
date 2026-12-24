@@ -25,8 +25,9 @@ import {
   type FieldDescriptor,
   type FieldGroup,
 } from '../model/field-model.js'
+import { sectionCopyOf } from '../model/field-copy.js'
 import type { ConfigNode } from '../model/schema-tree.js'
-import { PolicyField } from '../model/tool-fields.js'
+import { PolicyField, TOOL_SECTIONS, type ToolSection } from '../model/tool-fields.js'
 import {
   SaveOutcomeKind,
   SettingsAvailability,
@@ -118,7 +119,7 @@ export interface ConfigCopy {
 export const CONFIG_COPY: ConfigCopy = {
   eyebrow: 'CONTROL HUB · 插件配置',
   title: '控制枢纽配置',
-  subtitle: '控制 10 个会话工具是否启用、能查看和操作哪些会话，以及创建、发送、唤醒和等待时的行为。修改后点击保存立即生效，无需重启。',
+  subtitle: '控制 10 个会话工具与 9 个工作区工具是否启用、能查看和操作哪些会话与工作区，以及创建、发送、唤醒、等待会话和创建、排序、删除、归档工作区时的行为。修改后点击保存立即生效，无需重启。',
   railLabel: '工具',
   statTools: '个工具',
   statEnabled: '已启用',
@@ -130,7 +131,7 @@ export const CONFIG_COPY: ConfigCopy = {
   globalTag: '全局',
   disabledNotice: '该工具已停用，打开左栏开关并保存后这些设置才会生效。',
   saved: '✓ 已保存',
-  summary: '跨会话工具与会话策略的配置，在插件详情页里编辑。',
+  summary: '跨会话与工作区工具的策略配置，在插件详情页里编辑。',
   loading: '配置加载中…',
   unavailable: '配置服务不可用',
   readOnly: '当前部署的配置为只读，控件不可编辑。',
@@ -194,12 +195,50 @@ export interface ConfigStats {
 }
 
 /**
- * Whether a group is one of the ten tools (the plugin-wide group is not a tool).
+ * Whether a group is one of the nineteen tools (the plugin-wide group is not a tool).
  * @param group - the group to classify.
  * @returns false only for the plugin-wide group.
  */
 export function isToolGroup(group: FieldGroup): boolean {
   return group.id !== GLOBAL_GROUP_ID
+}
+
+/** One rail section: its id, its Chinese heading and the tool groups it lists. */
+export interface ToolSectionView {
+  /** The section id: session tools or workspace tools. */
+  readonly section: ToolSection
+  /** Chinese heading for the segment, from `field-copy.ts`. */
+  readonly title: string
+  /** The section's tool groups, in page order. */
+  readonly groups: readonly FieldGroup[]
+}
+
+/**
+ * Split the page's tool groups into the rail's two sections.
+ *
+ * The rail lists the ten session tools and the nine workspace tools as two
+ * headed segments, in that order. A group belongs to the section its `section`
+ * field names, which `buildFieldGroups` copied from the tool-section table in
+ * `tool-fields.ts`; the plugin-wide group is not a tool and appears in neither
+ * segment (the rail pins it to its footer).
+ *
+ * A tool the section table does not know — only possible for a hand-built
+ * schema, since the table is typed by `ToolName` — is kept visible under the
+ * first section rather than being dropped by the rail.
+ *
+ * @param groups - the page's groups.
+ * @returns the two sections, in display order.
+ */
+export function toolSections(groups: readonly FieldGroup[]): readonly ToolSectionView[] {
+  const unsectioned = groups.filter((group) => isToolGroup(group) && group.section === undefined)
+  return TOOL_SECTIONS.map((section, index) => ({
+    section,
+    title: sectionCopyOf(section).title,
+    groups: [
+      ...groups.filter((group) => group.section === section),
+      ...(index === 0 ? unsectioned : []),
+    ],
+  }))
 }
 
 /**

@@ -253,11 +253,135 @@ export interface WorkspaceEntityContract extends WorkspaceSummary {
  * registry order and performs no persistence reads, so no caller may treat the
  * result as a promise. The entries are entities, which also serve as the
  * read-only {@link WorkspaceSummary} a read tool works on. `archivedSessionIds`
- * is a getter of the same registry.
+ * and `pinnedSessionIds` are getters of the same registry: the first lists the
+ * archived sessions, the second the pinned ones, most recently pinned first.
  */
 export interface WorkspaceRegistry {
   list(): readonly WorkspaceEntityContract[]
   readonly archivedSessionIds?: readonly unknown[]
+  readonly pinnedSessionIds?: readonly unknown[]
+}
+
+/**
+ * One workspace as the workspace controller reports it.
+ *
+ * The identity field is `workspaceId`, not `id`: the controller and the registry
+ * spell the same identity differently (the registry entity carries `id`), and
+ * passing one where the other is expected silently targets nothing. Every write
+ * request therefore takes `workspaceId`, and only this projection is returned by
+ * the mutations.
+ */
+export interface WorkspaceView {
+  readonly workspaceId: string
+  /** Canonical host directory path. */
+  readonly path: string
+  /** User-visible title. */
+  readonly title: string
+  /** Sessions accounted to this workspace, in manual order. */
+  readonly sessionIds: readonly string[]
+  /** ISO-8601 creation instant. */
+  readonly createdAt: string
+  /** ISO-8601 last-mutation instant. */
+  readonly updatedAt: string
+}
+
+/** Registration request: an existing directory, which the host canonicalizes. */
+export interface WorkspaceCreateRequest {
+  readonly path: string
+}
+
+/**
+ * Result of `workspaceController.create`.
+ *
+ * `created: false` means the canonical path was already registered; the host is
+ * idempotent on that path and returns the existing workspace instead of failing,
+ * so a caller has to say "already registered" rather than "created".
+ */
+export interface WorkspaceCreateResult {
+  readonly workspace: WorkspaceView
+  readonly created: boolean
+}
+
+/** Result of a workspace mutation that returns the complete changed row. */
+export interface WorkspaceValue {
+  readonly workspace: WorkspaceView
+}
+
+/** Title mutation request. */
+export interface WorkspaceRenameRequest {
+  readonly workspaceId: string
+  readonly title: string
+}
+
+/** Registration deletion request; the directory and the sessions stay. */
+export interface WorkspaceDeleteRequest {
+  readonly workspaceId: string
+}
+
+/** Receipt after one registration was deleted. */
+export interface WorkspaceDeleteResult {
+  readonly deleted: true
+}
+
+/**
+ * Order mutation request, insertBefore-style.
+ *
+ * `beforeWorkspaceId` names the workspace to move ahead of; omitting it moves the
+ * workspace to the end. The host rejects a workspace moved before itself as
+ * `workspace/move-invalid`.
+ */
+export interface WorkspaceInsertBeforeRequest {
+  readonly workspaceId: string
+  readonly beforeWorkspaceId?: string
+}
+
+/** Complete workspace registry order after an order mutation. */
+export interface WorkspaceOrderResult {
+  readonly workspaceIds: readonly string[]
+}
+
+/**
+ * Session order mutation request within one workspace.
+ *
+ * `beforeSessionId` names the session to move ahead of; omitting it moves the
+ * session to the end. Both sessions must already belong to the workspace.
+ */
+export interface WorkspaceInsertSessionBeforeRequest {
+  readonly workspaceId: string
+  readonly sessionId: string
+  readonly beforeSessionId?: string
+}
+
+/** Request to archive every unarchived session of one workspace. */
+export interface WorkspaceArchiveAllRequest {
+  readonly workspaceId: string
+}
+
+/**
+ * Result of archiving a workspace's sessions.
+ *
+ * `newlyArchivedSessionIds` are the sessions this call archived, in workspace
+ * order; it is empty when every member was already archived. The workspace
+ * itself is kept.
+ */
+export interface WorkspaceArchiveAllResult {
+  readonly archivedSessionIds: readonly string[]
+  readonly newlyArchivedSessionIds: readonly string[]
+}
+
+/** Pin request: the session must exist and be unarchived. */
+export interface WorkspacePinSessionRequest {
+  readonly sessionId: string
+}
+
+/** Unpin request: idempotent, a session that is not pinned stays unpinned. */
+export interface WorkspaceUnpinSessionRequest {
+  readonly sessionId: string
+}
+
+/** Complete pinned session set after a mutation, most recently pinned first. */
+export interface WorkspacePinResult {
+  readonly pinnedSessionIds: readonly string[]
 }
 
 export interface ArchiveSessionRequest {
@@ -269,9 +393,30 @@ export interface UnarchiveSessionRequest {
   readonly sessionId: string
 }
 
+/**
+ * The workspace controller: the only write path to workspaces and to their
+ * session membership, archive and pin sets.
+ *
+ * The controller validates every request and reports failures as host
+ * `RemoteError`s with the codes named by
+ * `shared/enums.ts:WorkspaceHostErrorCode`; control-hub never writes storage
+ * directly. `archiveSession`/`unarchiveSession` act on one session, while
+ * `archiveAllSessions` acts on a whole workspace and refuses as
+ * `workspace/sessions-active` when a member still has running work.
+ */
 export interface WorkspaceController {
   archiveSession(request: ArchiveSessionRequest): Promise<unknown>
   unarchiveSession(request: UnarchiveSessionRequest): Promise<unknown>
+  create(request: WorkspaceCreateRequest): Promise<WorkspaceCreateResult>
+  rename(request: WorkspaceRenameRequest): Promise<WorkspaceValue>
+  delete(request: WorkspaceDeleteRequest): Promise<WorkspaceDeleteResult>
+  insertBefore(request: WorkspaceInsertBeforeRequest): Promise<WorkspaceOrderResult>
+  insertSessionBefore(
+    request: WorkspaceInsertSessionBeforeRequest,
+  ): Promise<WorkspaceValue>
+  archiveAllSessions(request: WorkspaceArchiveAllRequest): Promise<WorkspaceArchiveAllResult>
+  pinSession(request: WorkspacePinSessionRequest): Promise<WorkspacePinResult>
+  unpinSession(request: WorkspaceUnpinSessionRequest): Promise<WorkspacePinResult>
 }
 
 /**

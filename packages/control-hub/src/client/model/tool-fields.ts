@@ -16,10 +16,18 @@
  * | session_create | `src/tools/create.ts` | `executeSessionCreate` |
  * | session_update, session_close, session_open | `src/tools/manage.ts` | `executeSessionUpdate`, `executeSessionClose`, `executeSessionOpen` |
  * | session_send, session_wake, session_wait | `src/tools/send.ts` | `executeSessionSend`, `executeSessionWake`, `executeSessionWait` |
+ * | workspace_list, workspace_create, workspace_rename, workspace_move, workspace_delete, workspace_move_session, workspace_pin_session, workspace_unpin_session, workspace_archive_sessions | `src/tools/workspace.ts` | the nine workspace tool handlers |
  *
  * Every tool also reads `enabled` — not in its own file but in
  * `src/tools/registry.ts`, which drops a disabled tool from the registration
  * surface; that field is listed first for every tool.
+ *
+ * The nine workspace tools are frozen by `contract.md` §6 instead of a
+ * per-tool `policy.<field>` read: every one of them reads `enabled` through
+ * the registry filter, and only `workspace_delete` and
+ * `workspace_archive_sessions` read `confirm` (the §5 confirmation gate,
+ * whose per-tool default is `always`). The other policy fields do not apply to
+ * a workspace tool — they are neither read nor shown.
  *
  * Three reads need care because they sit behind a shared helper, and getting
  * them wrong is how the table drifts from reality:
@@ -168,4 +176,97 @@ export const TOOL_POLICY_FIELDS: Readonly<Record<ToolName, readonly PolicyFieldK
     PolicyField.Reply,
     PolicyField.ReplyMaxChars,
   ],
+  [ToolName.WorkspaceList]: [
+    PolicyField.Enabled,
+  ],
+  [ToolName.WorkspaceCreate]: [
+    PolicyField.Enabled,
+  ],
+  [ToolName.WorkspaceRename]: [
+    PolicyField.Enabled,
+  ],
+  [ToolName.WorkspaceMove]: [
+    PolicyField.Enabled,
+  ],
+  [ToolName.WorkspaceDelete]: [
+    PolicyField.Enabled,
+    PolicyField.Confirm,
+  ],
+  [ToolName.WorkspaceMoveSession]: [
+    PolicyField.Enabled,
+  ],
+  [ToolName.WorkspacePinSession]: [
+    PolicyField.Enabled,
+  ],
+  [ToolName.WorkspaceUnpinSession]: [
+    PolicyField.Enabled,
+  ],
+  [ToolName.WorkspaceArchiveSessions]: [
+    PolicyField.Enabled,
+    PolicyField.Confirm,
+  ],
+}
+
+/**
+ * The two rail sections the config console groups its tools into.
+ *
+ * The page has two product surfaces — session management and workspace
+ * management — so the rail lists them as two headed segments ("会话工具" /
+ * "工作区工具") instead of one flat list of nineteen rows. The values are the
+ * section ids used by `FieldGroup.section`, `toolSections()` and the rail; the
+ * Chinese headings live in `field-copy.ts` (`TOOL_SECTION_COPY`).
+ */
+export enum ToolSection {
+  /** The ten session-management tools (`session_*`). */
+  Session = 'session',
+  /** The nine workspace-management tools (`workspace_*`). */
+  Workspace = 'workspace',
+}
+
+/** The rail's section order: session tools first, then workspace tools. */
+export const TOOL_SECTIONS: readonly ToolSection[] = [
+  ToolSection.Session,
+  ToolSection.Workspace,
+]
+
+/**
+ * Which rail section each tool belongs to.
+ *
+ * Keyed by `ToolName`, so a new tool fails the type check here until its
+ * section is chosen — the same totality the field table above enforces. The
+ * plugin-wide group is not a tool and has no entry here.
+ */
+export const TOOL_SECTION: Readonly<Record<ToolName, ToolSection>> = {
+  [ToolName.SessionList]: ToolSection.Session,
+  [ToolName.SessionGet]: ToolSection.Session,
+  [ToolName.SessionCreate]: ToolSection.Session,
+  [ToolName.SessionUpdate]: ToolSection.Session,
+  [ToolName.SessionClose]: ToolSection.Session,
+  [ToolName.SessionOpen]: ToolSection.Session,
+  [ToolName.SessionSend]: ToolSection.Session,
+  [ToolName.SessionWake]: ToolSection.Session,
+  [ToolName.SessionWait]: ToolSection.Session,
+  [ToolName.SessionSearch]: ToolSection.Session,
+  [ToolName.WorkspaceList]: ToolSection.Workspace,
+  [ToolName.WorkspaceCreate]: ToolSection.Workspace,
+  [ToolName.WorkspaceRename]: ToolSection.Workspace,
+  [ToolName.WorkspaceMove]: ToolSection.Workspace,
+  [ToolName.WorkspaceDelete]: ToolSection.Workspace,
+  [ToolName.WorkspaceMoveSession]: ToolSection.Workspace,
+  [ToolName.WorkspacePinSession]: ToolSection.Workspace,
+  [ToolName.WorkspaceUnpinSession]: ToolSection.Workspace,
+  [ToolName.WorkspaceArchiveSessions]: ToolSection.Workspace,
+}
+
+/**
+ * The rail section of one tool.
+ *
+ * A plain `string` lookup is total: an id that is not a known tool (the
+ * plugin-wide group, or a tool a hand-built schema invents) has no section.
+ * @param tool - the tool's schema key.
+ * @returns its section, or `undefined` when the id is not a tool in the table.
+ */
+export function toolSectionOf(tool: string): ToolSection | undefined {
+  if (!Object.hasOwn(TOOL_SECTION, tool)) return undefined
+  return TOOL_SECTION[tool as ToolName]
 }

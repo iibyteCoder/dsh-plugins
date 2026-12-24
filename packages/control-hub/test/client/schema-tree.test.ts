@@ -247,7 +247,7 @@ describe('schema tree', () => {
     const tools = asObject(child(node, 'tools'))
 
     assert.deepEqual(Object.keys(node.children), ['tools', 'ownership', 'permission', 'filters'])
-    assert.equal(Object.keys(tools.children).length, 10)
+    assert.equal(Object.keys(tools.children).length, 19)
   })
 
   test('spells identifiers as labels', () => {

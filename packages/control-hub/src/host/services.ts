@@ -88,6 +88,27 @@ export function requireWorkspaceController(ctx: HostContext): WorkspaceControlle
 }
 
 /**
+ * Return the workspace registry, or throw when the profile does not provide it.
+ *
+ * The registry is the read side of the workspace family: `workspace_list` reads
+ * it directly, and every other workspace tool resolves its target through it.
+ * It is composed independently of the controller, so the caller has to report
+ * the two absences separately.
+ */
+export function requireWorkspaceRegistry(ctx: HostContext): WorkspaceRegistry {
+  const workspaces = serviceOf(ctx, HostService.WorkspaceRegistry) as
+    | WorkspaceRegistry
+    | null
+    | undefined
+  if (workspaces === undefined || workspaces === null) {
+    throw new Error(
+      controlHubText(`${HostService.WorkspaceRegistry} service is unavailable in this profile`),
+    )
+  }
+  return workspaces
+}
+
+/**
  * Return the model controller, or `undefined` when this host has none.
  *
  * The catalog is not required for every tool call, and DSH 0.3 mounts the

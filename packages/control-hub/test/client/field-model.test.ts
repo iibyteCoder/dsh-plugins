@@ -5,8 +5,8 @@
  * Two schema sources are exercised on purpose. The hand-written mock proves the
  * flattening rules (grouping, per-tool field selection, control mapping,
  * fallback order) against a fixture the test owns; the plugin's real rehydrated
- * schema proves the same rules produce this page's actual form — 11 groups and
- * 54 leaves (47 tool fields + 7 global) — and that the defaults come from the
+ * schema proves the same rules produce this page's actual form — 20 groups and
+ * 65 leaves (58 tool fields + 7 global) — and that the defaults come from the
  * schema, not from a table restated in the client.
  *
  * The copy and the per-tool table are contracts in their own right, so they
@@ -15,7 +15,9 @@
  * per-tool attribution is pinned against the Host tool sources for the places
  * where a shared helper makes the read easy to mis-attribute (`session_send`
  * vs `session_wake` vs `session_wait`, and `session_open`'s unconditional
- * self-allowance).
+ * self-allowance). The nine workspace tools are frozen by `contract.md` §6:
+ * they show `enabled`, plus `confirm` for `workspace_delete` /
+ * `workspace_archive_sessions` only.
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -35,16 +37,23 @@ import {
   GLOBAL_FIELD_COPY,
   OPTION_COPY,
   POLICY_FIELD_COPY,
+  TOOL_FIELD_COPY,
   TOOL_GROUP_COPY,
+  TOOL_SECTION_COPY,
   fieldCopyOf,
   groupCopyOf,
   optionCopyOf,
+  sectionCopyOf,
 } from '../../src/client/model/field-copy.js'
 import {
   POLICY_FIELD_KEYS,
   PolicyField,
   TOOL_POLICY_FIELDS,
+  TOOL_SECTION,
+  TOOL_SECTIONS,
   TOOLS_SECTION_KEY,
+  ToolSection,
+  toolSectionOf,
 } from '../../src/client/model/tool-fields.js'
 import {
   ConfigNodeKind,
@@ -53,7 +62,7 @@ import {
   type ConfigNode,
 } from '../../src/client/model/schema-tree.js'
 import { DEFAULT_SETTINGS } from '../../src/config/resolve.js'
-import { TOOL_NAMES, ToolName } from '../../src/shared/enums.js'
+import { ConfirmPolicy, TOOL_NAMES, ToolName } from '../../src/shared/enums.js'
 import {
   MOCK_POLICY_FIELDS,
   MOCK_TOOL_NAMES,
@@ -185,6 +194,15 @@ describe('field copy', () => {
     assert.deepEqual(groupCopyOf(GLOBAL_GROUP_ID), GENERAL_GROUP_COPY)
     assert.equal(groupCopyOf(ToolName.SessionList), TOOL_GROUP_COPY[ToolName.SessionList])
     assert.equal(groupCopyOf('future_tool'), undefined)
+    // Each rail section has its own Chinese heading, in the declared order.
+    assert.deepEqual(TOOL_SECTIONS, [ToolSection.Session, ToolSection.Workspace])
+    for (const section of TOOL_SECTIONS) {
+      const copy = sectionCopyOf(section)
+      assert.equal(copy, TOOL_SECTION_COPY[section])
+      assert.match(copy.title, HAN)
+    }
+    assert.equal(sectionCopyOf(ToolSection.Session).title, '会话工具')
+    assert.equal(sectionCopyOf(ToolSection.Workspace).title, '工作区工具')
   })
 
   test('every policy field is copied by field key and addressed through tools.<tool>.<key>', () => {
@@ -246,6 +264,41 @@ describe('field copy', () => {
     assert.equal(optionCopyOf('enabled', 'true'), undefined)
     assert.equal(optionCopyOf('customField', 'all'), undefined)
   })
+
+  test('workspace confirm overrides the shared wording per tool without touching the session copy', () => {
+    const shared = POLICY_FIELD_COPY[PolicyField.Confirm]
+    const sharedNonOwned = optionCopyOf(PolicyField.Confirm, ConfirmPolicy.NonOwned)
+    assert.match(shared.description, /非自己创建的会话/)
+    assert.equal(sharedNonOwned, '非自己创建的才确认')
+    assert.deepEqual(
+      Object.keys(TOOL_FIELD_COPY).sort(),
+      [ToolName.WorkspaceArchiveSessions, ToolName.WorkspaceDelete].sort(),
+    )
+
+    for (const tool of [ToolName.WorkspaceDelete, ToolName.WorkspaceArchiveSessions]) {
+      const copy = fieldCopyOf([TOOLS_SECTION_KEY, tool, PolicyField.Confirm])
+      assert.ok(copy !== undefined, `${tool} has no workspace confirm copy`)
+      assert.notDeepEqual(copy, shared)
+      assert.equal(copy.label, shared.label)
+      assert.match(copy.description, HAN)
+      assert.match(copy.description, /非当前工作区/)
+      assert.equal(copy.description, TOOL_FIELD_COPY[tool]?.[PolicyField.Confirm]?.field.description)
+      // Workspace `non-owned` means "not the caller's current workspace", not "not created by the caller".
+      assert.equal(optionCopyOf(PolicyField.Confirm, ConfirmPolicy.NonOwned, tool), '非当前工作区才确认')
+      assert.notEqual(optionCopyOf(PolicyField.Confirm, ConfirmPolicy.NonOwned, tool), sharedNonOwned)
+      for (const value of [ConfirmPolicy.Never, ConfirmPolicy.Always]) {
+        assert.equal(optionCopyOf(PolicyField.Confirm, value, tool), optionCopyOf(PolicyField.Confirm, value))
+      }
+      assert.equal(optionCopyOf(PolicyField.Confirm, 'bogus-value', tool), undefined)
+    }
+
+    // Tools without an override keep the shared copy and labels.
+    assert.deepEqual(fieldCopyOf([TOOLS_SECTION_KEY, ToolName.SessionList, PolicyField.Confirm]), shared)
+    assert.equal(
+      optionCopyOf(PolicyField.Confirm, ConfirmPolicy.NonOwned, ToolName.SessionList),
+      sharedNonOwned,
+    )
+  })
 })
 
 describe('per-tool field table', () => {
@@ -265,8 +318,65 @@ describe('per-tool field table', () => {
       }
       total += fields.length
     }
-    assert.equal(total, 47)
+    assert.equal(total, 58)
     assert.deepEqual([...covered].sort(), [...POLICY_FIELD_KEYS].sort())
+  })
+
+  test('the nine workspace tools show only enabled, plus confirm for delete and archive', () => {
+    const workspaceTools = TOOL_NAMES.filter((tool) => toolSectionOf(tool) === ToolSection.Workspace)
+    assert.deepEqual(workspaceTools, [
+      ToolName.WorkspaceList,
+      ToolName.WorkspaceCreate,
+      ToolName.WorkspaceRename,
+      ToolName.WorkspaceMove,
+      ToolName.WorkspaceDelete,
+      ToolName.WorkspaceMoveSession,
+      ToolName.WorkspacePinSession,
+      ToolName.WorkspaceUnpinSession,
+      ToolName.WorkspaceArchiveSessions,
+    ])
+    for (const tool of workspaceTools) {
+      const expected = tool === ToolName.WorkspaceDelete || tool === ToolName.WorkspaceArchiveSessions
+        ? [PolicyField.Enabled, PolicyField.Confirm]
+        : [PolicyField.Enabled]
+      assert.deepEqual(TOOL_POLICY_FIELDS[tool], expected, `${tool} fields drifted from contract §6`)
+    }
+    const listed = new Set(workspaceTools.flatMap((tool) => TOOL_POLICY_FIELDS[tool]))
+    assert.deepEqual([...listed].sort(), [PolicyField.Confirm, PolicyField.Enabled].sort())
+  })
+
+  test('every tool belongs to the session or workspace section, ten and nine', () => {
+    assert.deepEqual(TOOL_SECTIONS, [ToolSection.Session, ToolSection.Workspace])
+    assert.deepEqual(Object.keys(TOOL_SECTION).sort(), Object.values(ToolName).sort())
+    const session = TOOL_NAMES.filter((tool) => toolSectionOf(tool) === ToolSection.Session)
+    const workspace = TOOL_NAMES.filter((tool) => toolSectionOf(tool) === ToolSection.Workspace)
+    assert.deepEqual(session, [
+      ToolName.SessionList,
+      ToolName.SessionGet,
+      ToolName.SessionCreate,
+      ToolName.SessionUpdate,
+      ToolName.SessionClose,
+      ToolName.SessionOpen,
+      ToolName.SessionSend,
+      ToolName.SessionWake,
+      ToolName.SessionWait,
+      ToolName.SessionSearch,
+    ])
+    assert.deepEqual(workspace, [
+      ToolName.WorkspaceList,
+      ToolName.WorkspaceCreate,
+      ToolName.WorkspaceRename,
+      ToolName.WorkspaceMove,
+      ToolName.WorkspaceDelete,
+      ToolName.WorkspaceMoveSession,
+      ToolName.WorkspacePinSession,
+      ToolName.WorkspaceUnpinSession,
+      ToolName.WorkspaceArchiveSessions,
+    ])
+    assert.equal(session.length, 10)
+    assert.equal(workspace.length, 9)
+    assert.equal(toolSectionOf(GLOBAL_GROUP_ID), undefined)
+    assert.equal(toolSectionOf('future_tool'), undefined)
   })
 
   test('every row follows the real schema field order', () => {
@@ -350,6 +460,15 @@ describe('field model', () => {
       '唤醒会话',
       '等待会话',
       '搜索会话',
+      '列出工作区',
+      '创建工作区',
+      '重命名工作区',
+      '调整工作区顺序',
+      '删除工作区',
+      '调整会话顺序',
+      '置顶会话',
+      '取消置顶',
+      '归档工作区会话',
     ])
     for (const group of groups.slice(0, -1)) {
       assert.equal(group.description, groupCopyOf(group.id)?.description)
@@ -359,12 +478,27 @@ describe('field model', () => {
     assert.equal(groups.at(-1)?.description, GENERAL_GROUP_COPY.description)
   })
 
-  test('flattens the mock schema into the 54 leaves the page shows', () => {
+  test('tool groups carry their rail section; the plugin-wide group has none', () => {
+    const groups = buildFieldGroups(normalizeSchemaNode(mockConfigSchema()), {}, {})
+
+    for (const group of groups) {
+      assert.equal(
+        group.section,
+        group.id === GLOBAL_GROUP_ID ? undefined : toolSectionOf(group.id),
+        `${group.id} carries the wrong section`,
+      )
+    }
+    assert.equal(groups.filter((group) => group.section === ToolSection.Session).length, 10)
+    assert.equal(groups.filter((group) => group.section === ToolSection.Workspace).length, 9)
+    assert.equal(groups.at(-1)?.section, undefined)
+  })
+
+  test('flattens the mock schema into the 65 leaves the page shows', () => {
     const groups = buildFieldGroups(normalizeSchemaNode(mockConfigSchema()), {}, {})
     const fields = allFields(groups)
 
-    assert.equal(groups.length, 11)
-    assert.equal(fields.length, 54)
+    assert.equal(groups.length, 20)
+    assert.equal(fields.length, 65)
     for (const group of groups.slice(0, -1)) {
       assert.deepEqual(
         group.fields.map((field) => field.key),
@@ -378,8 +512,8 @@ describe('field model', () => {
     const fields = allFields(buildFieldGroups(normalizeSchemaNode(mockConfigSchema()), {}, {}))
 
     assert.deepEqual(countByKind(fields), {
-      [FieldControlKind.Toggle]: 24,
-      [FieldControlKind.Select]: 20,
+      [FieldControlKind.Toggle]: 33,
+      [FieldControlKind.Select]: 22,
       [FieldControlKind.Number]: 5,
       [FieldControlKind.Text]: 1,
       [FieldControlKind.StringList]: 4,
@@ -583,20 +717,23 @@ describe('field model', () => {
     ])
   })
 
-  test('the real config schema builds 11 groups and 54 shown leaves', () => {
+  test('the real config schema builds 20 groups and 65 shown leaves', () => {
     const schema = normalizeSchemaNode(rehydrateConfigSchema())
     const groups = buildFieldGroups(schema, DEFAULT_SETTINGS, DEFAULT_SETTINGS)
     const fields = allFields(groups)
 
     assert.deepEqual(groups.map((group) => group.id), [...MOCK_TOOL_NAMES, GLOBAL_GROUP_ID])
-    assert.equal(fields.length, 54)
+    assert.equal(fields.length, 65)
     assert.deepEqual(countByKind(fields), {
-      [FieldControlKind.Toggle]: 24,
-      [FieldControlKind.Select]: 20,
+      [FieldControlKind.Toggle]: 33,
+      [FieldControlKind.Select]: 22,
       [FieldControlKind.Number]: 5,
       [FieldControlKind.Text]: 1,
       [FieldControlKind.StringList]: 4,
     })
+    assert.equal(groups.filter((group) => group.section === ToolSection.Session).length, 10)
+    assert.equal(groups.filter((group) => group.section === ToolSection.Workspace).length, 9)
+    assert.equal(groups.at(-1)?.section, undefined)
     for (const group of groups.slice(0, -1)) {
       assert.deepEqual(
         group.fields.map((field) => field.key),
@@ -622,10 +759,27 @@ describe('field model', () => {
     }
     // "Reset all" walks only the rendered leaves; hidden ones keep their stored value.
     const leaves = allFields(groups)
-    assert.equal(leaves.length, 54)
+    assert.equal(leaves.length, 65)
     assert.equal(leaves.some((field) => field.path[0] === 'tools' && field.path[1] === ToolName.SessionList && field.key === 'allowSelf'), false)
     assert.equal(findField(groups, ['tools', 'session_wait', 'allowSelf']), undefined)
     assert.equal(findField(groups, ['tools', 'session_wait', 'allowArchived']), undefined)
+    // The workspace tools show only enabled; delete and archive add confirm.
+    for (const tool of [ToolName.WorkspaceList, ToolName.WorkspaceCreate, ToolName.WorkspaceRename,
+      ToolName.WorkspaceMove, ToolName.WorkspaceMoveSession, ToolName.WorkspacePinSession,
+      ToolName.WorkspaceUnpinSession]) {
+      const group = groups.find((candidate) => candidate.id === tool)
+      assert.deepEqual(group?.fields.map((field) => field.key), [PolicyField.Enabled], `${tool} shows extra fields`)
+    }
+    for (const tool of [ToolName.WorkspaceDelete, ToolName.WorkspaceArchiveSessions]) {
+      const group = groups.find((candidate) => candidate.id === tool)
+      assert.deepEqual(
+        group?.fields.map((field) => field.key),
+        [PolicyField.Enabled, PolicyField.Confirm],
+        `${tool} fields drifted from contract §6`,
+      )
+    }
+    assert.equal(findField(groups, ['tools', 'workspace_list', 'confirm']), undefined)
+    assert.ok(findField(groups, ['tools', 'workspace_delete', 'confirm']) !== undefined)
   })
 
   test('the real config schema supplies the per-tool defaults', () => {
@@ -657,6 +811,13 @@ describe('field model', () => {
       fieldAt(groups, ['tools', 'session_list', 'enabled']).kind,
       FieldControlKind.Toggle,
     )
+    assert.equal(fieldAt(groups, ['tools', 'workspace_list', 'enabled']).kind, FieldControlKind.Toggle)
+    const workspaceConfirm = fieldAt(groups, ['tools', 'workspace_delete', 'confirm'])
+    assert.equal(workspaceConfirm.kind, FieldControlKind.Select)
+    assert.equal(workspaceConfirm.options?.length, 3)
+    // contract §5 / D3: the two workspace tools that read confirm default to always.
+    assert.equal(workspaceConfirm.value, ConfirmPolicy.Always)
+    assert.equal(fieldAt(groups, ['tools', 'workspace_archive_sessions', 'confirm']).value, ConfirmPolicy.Always)
   })
 
   test('every field the real schema produces has Chinese copy, with no humanized fallback', () => {
@@ -667,7 +828,7 @@ describe('field model', () => {
     )
     const fields = allFields(groups)
 
-    assert.equal(fields.length, 54)
+    assert.equal(fields.length, 65)
     for (const field of fields) {
       const copy = fieldCopyOf(field.path)
       assert.ok(copy !== undefined, `${field.path.join('.')} has no Chinese copy`)
@@ -687,21 +848,33 @@ describe('field model', () => {
     )
     const selects = allFields(groups).filter((field) => field.kind === FieldControlKind.Select)
 
-    assert.equal(selects.length, 20)
+    assert.equal(selects.length, 22)
     let options = 0
     for (const field of selects) {
       assert.ok(field.options !== undefined && field.options.length > 0, `${field.path.join('.')} has no options`)
+      const tool = field.path[0] === TOOLS_SECTION_KEY ? field.path[1] : undefined
       for (const option of field.options) {
         options += 1
         const raw = String(option.value)
-        const translated = optionCopyOf(field.key, raw)
+        const translated = optionCopyOf(field.key, raw, tool)
         assert.ok(translated !== undefined, `${field.key}.${raw} has no Chinese option label`)
         assert.equal(option.label, translated)
         assert.notEqual(option.label, raw, `${field.key}.${raw} still shows its raw value`)
         assert.match(option.label, HAN, `${field.key}.${raw} is not Chinese`)
       }
     }
-    assert.equal(options, 53)
+    assert.equal(options, 59)
+    // The two workspace confirm selects carry the workspace wording.
+    for (const tool of [ToolName.WorkspaceDelete, ToolName.WorkspaceArchiveSessions]) {
+      assert.deepEqual(
+        fieldAt(groups, ['tools', tool, PolicyField.Confirm]).options?.map((option) => option.label),
+        ['从不', '非当前工作区才确认', '总是确认'],
+      )
+    }
+    assert.deepEqual(
+      fieldAt(groups, ['tools', ToolName.SessionList, PolicyField.Scope]).options?.map((option) => option.label),
+      ['全部会话', '当前工作区', '仅自己创建的'],
+    )
   })
 
   test('a scalar description reaches its field when no copy exists', () => {

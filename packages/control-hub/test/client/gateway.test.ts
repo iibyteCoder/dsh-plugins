@@ -261,15 +261,15 @@ describe('settings snapshot derivation', () => {
 })
 
 describe('schema derivation', () => {
-  test('the mirror schema becomes the page field model of 11 groups and 54 leaves', () => {
+  test('the mirror schema becomes the page field model of 20 groups and 65 leaves', () => {
     const mirror = mirrorWith({ ns: NAMESPACE, schema: mockConfigSchema(), revision: 1 })
     const schema = readSettingsSchema(NAMESPACE, mirror, (serialized) => serialized)
 
     assert.ok(schema !== undefined, 'the schema should be readable')
     const groups = buildFieldGroups(schema, {}, {})
-    assert.equal(groups.length, 11)
+    assert.equal(groups.length, 20)
     const leaves = groups.reduce((total, group) => total + group.fields.length, 0)
-    assert.equal(leaves, 54)
+    assert.equal(leaves, 65)
   })
 
   test('no namespace row yields no schema', () => {

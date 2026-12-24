@@ -1,6 +1,6 @@
 /**
- * Tool registry: the single place that fixes the registration order of the ten
- * control-hub tools and drops the ones disabled by the profile config.
+ * Tool registry: the single place that fixes the registration order of the
+ * nineteen control-hub tools and drops the ones disabled by the profile config.
  */
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 
@@ -12,6 +12,7 @@ import { createManageTools } from './manage.js'
 import { createReadTools } from './read.js'
 import { createSearchTool } from './search.js'
 import { createSendTools } from './send.js'
+import { createWorkspaceTools } from './workspace.js'
 
 /**
  * Build every enabled tool bound to one host context and one settings reader.
@@ -29,6 +30,7 @@ export function createTools(ctx: HostContext, readSettings: SettingsReader): Too
     ...createManageTools(ctx, readSettings),
     ...createSendTools(ctx, readSettings),
     createSearchTool(ctx, readSettings),
+    ...createWorkspaceTools(ctx, readSettings),
   ]
   const enabled = readSettings()
   return tools.filter((tool) => enabled.tools[tool.name as ToolName].enabled)

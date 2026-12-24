@@ -10,7 +10,7 @@
  * └─ ConfigSection   the console page: hero band, console card, notice bar
  *    ├─ hero         eyebrow · title · subtitle · stat chips · 重置全部 · 保存
  *    ├─ console      one fixed-height card, two panes
- *    │  ├─ ToolRail  the ten tools (switch per row) + pinned 全局设置 footer
+ *    │  ├─ ToolRail  the nineteen tools in two sections (switch per row) + pinned 全局设置 footer
  *    │  └─ ConfigGroup  the selected group's panel (only its field list scrolls)
  *    └─ notice bar   what a failed save means, and the reload that fixes it
  * ```

@@ -9,16 +9,16 @@
  *   they are supposed to catch.
  * - {@link rehydrateConfigSchema} is the real thing: the plugin's own schema,
  *   serialized and rehydrated the way the Host hands it to a browser half. The
- *   54-shown-field assertions run against that, so the copy above and the
+ *   65-shown-field assertions run against that, so the copy above and the
  *   schema below must both hold for the suite to pass. (The schema itself has
- *   187 leaves before the per-tool table narrows each tool to the fields it
+ *   349 leaves before the per-tool table narrows each tool to the fields it
  *   reads; see `tool-fields.ts`.)
  */
 import Schema from '@deepseek-ai/schemastery'
 
 import { Config } from '../../src/config/schema.js'
 
-/** The ten public tool names, in the order the schema declares them. */
+/** The nineteen public tool names, in the order the schema declares them. */
 export const MOCK_TOOL_NAMES: readonly string[] = [
   'session_list',
   'session_get',
@@ -30,6 +30,15 @@ export const MOCK_TOOL_NAMES: readonly string[] = [
   'session_wake',
   'session_wait',
   'session_search',
+  'workspace_list',
+  'workspace_create',
+  'workspace_rename',
+  'workspace_move',
+  'workspace_delete',
+  'workspace_move_session',
+  'workspace_pin_session',
+  'workspace_unpin_session',
+  'workspace_archive_sessions',
 ]
 
 /** The 18 policy fields every tool carries, in schema order. */
@@ -179,9 +188,9 @@ export function mockToolPolicy(extra: Readonly<Record<string, unknown>> = {}): u
 }
 
 /**
- * The mock config schema: `tools` with ten policies, then the four
- * plugin-wide nodes, i.e. 187 leaves when flattened, of which the page shows
- * the 54 the per-tool field table keeps.
+ * The mock config schema: `tools` with nineteen policies, then the four
+ * plugin-wide nodes, i.e. 349 leaves when flattened, of which the page shows
+ * the 65 the per-tool field table keeps.
  * @param extra - additional root nodes, appended after the four real ones.
  * @returns the whole-root schema node.
  */

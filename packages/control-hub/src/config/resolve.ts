@@ -179,6 +179,17 @@ const NUMERIC_BOUNDS: Readonly<Record<ToolName, NumericBounds>> = {
   [ToolName.SessionSend]: LIST_BOUNDS,
   [ToolName.SessionWake]: LIST_BOUNDS,
   [ToolName.SessionWait]: LIST_BOUNDS,
+  // The workspace tools read no numeric policy field; the row only has to be
+  // present, so the generic bounds keep the map total.
+  [ToolName.WorkspaceList]: LIST_BOUNDS,
+  [ToolName.WorkspaceCreate]: LIST_BOUNDS,
+  [ToolName.WorkspaceRename]: LIST_BOUNDS,
+  [ToolName.WorkspaceMove]: LIST_BOUNDS,
+  [ToolName.WorkspaceDelete]: LIST_BOUNDS,
+  [ToolName.WorkspaceMoveSession]: LIST_BOUNDS,
+  [ToolName.WorkspacePinSession]: LIST_BOUNDS,
+  [ToolName.WorkspaceUnpinSession]: LIST_BOUNDS,
+  [ToolName.WorkspaceArchiveSessions]: LIST_BOUNDS,
 }
 
 /**

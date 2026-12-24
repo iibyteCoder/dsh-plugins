@@ -14,7 +14,7 @@
  *
  * ## How the copy is addressed
  *
- * - a **group** is looked up by its group id — a `ToolName` value for the ten
+ * - a **group** is looked up by its group id — a `ToolName` value for the nineteen
  *   tool groups, {@link GLOBAL_GROUP_ID} for the plugin-wide one;
  * - a **field** is looked up by its path from the namespace root:
  *   `tools.<tool>.<key>` uses the policy field copy, anything else uses the
@@ -40,7 +40,12 @@ import {
   ToolName,
   WakeDelivery,
 } from '../../shared/enums.js'
-import { PolicyField, TOOLS_SECTION_KEY, type PolicyFieldKey } from './tool-fields.js'
+import {
+  PolicyField,
+  TOOLS_SECTION_KEY,
+  ToolSection,
+  type PolicyFieldKey,
+} from './tool-fields.js'
 
 /** Display copy of one field: what it is called and what it does. */
 export interface FieldCopy {
@@ -67,7 +72,28 @@ export interface GroupCopy {
  */
 export const GLOBAL_GROUP_ID = 'general'
 
-/** Copy of the ten tool groups, keyed by the tool name the schema uses. */
+/** Display copy of one tool section: the heading of one rail segment. */
+export interface SectionCopy {
+  /** Short Chinese heading shown above the section's rail rows, e.g. 「会话工具」. */
+  readonly title: string
+}
+
+/** Headings of the two tool sections, keyed by {@link ToolSection}. */
+export const TOOL_SECTION_COPY: Readonly<Record<ToolSection, SectionCopy>> = {
+  [ToolSection.Session]: { title: '会话工具' },
+  [ToolSection.Workspace]: { title: '工作区工具' },
+}
+
+/**
+ * The copy of one tool section.
+ * @param section - the section to title.
+ * @returns its heading copy.
+ */
+export function sectionCopyOf(section: ToolSection): SectionCopy {
+  return TOOL_SECTION_COPY[section]
+}
+
+/** Copy of the nineteen tool groups, keyed by the tool name the schema uses. */
 export const TOOL_GROUP_COPY: Readonly<Record<ToolName, GroupCopy>> = {
   [ToolName.SessionList]: {
     title: '列出会话',
@@ -108,6 +134,42 @@ export const TOOL_GROUP_COPY: Readonly<Record<ToolName, GroupCopy>> = {
   [ToolName.SessionWait]: {
     title: '等待会话',
     description: '等待会话空闲，并可带回它的最新回复。',
+  },
+  [ToolName.WorkspaceList]: {
+    title: '列出工作区',
+    description: '按侧栏顺序列出工作区，含 id、标题、路径、会话数与当前标记。',
+  },
+  [ToolName.WorkspaceCreate]: {
+    title: '创建工作区',
+    description: '把已存在的目录登记为工作区（不创建目录），可同时指定标题；同路径已登记时返回已有工作区（不改名）。',
+  },
+  [ToolName.WorkspaceRename]: {
+    title: '重命名工作区',
+    description: '修改工作区标题，要求非空且不与其它工作区重名。',
+  },
+  [ToolName.WorkspaceMove]: {
+    title: '调整工作区顺序',
+    description: '把工作区移到指定工作区之前，省略锚点表示移到末尾。',
+  },
+  [ToolName.WorkspaceDelete]: {
+    title: '删除工作区',
+    description: '只删除工作区登记，不删目录、会话日志、归档与置顶；其会话变为未分组，默认需要确认。',
+  },
+  [ToolName.WorkspaceMoveSession]: {
+    title: '调整会话顺序',
+    description: '调整会话在同一工作区内的顺序，仅对已属于该工作区的会话生效。',
+  },
+  [ToolName.WorkspacePinSession]: {
+    title: '置顶会话',
+    description: '将会话加入置顶列表，要求会话存在且未归档。',
+  },
+  [ToolName.WorkspaceUnpinSession]: {
+    title: '取消置顶',
+    description: '取消会话置顶，重复调用无副作用。',
+  },
+  [ToolName.WorkspaceArchiveSessions]: {
+    title: '归档工作区会话',
+    description: '归档该工作区全部未归档会话，工作区保留；有活跃会话时整单拒绝，默认需要确认。',
   },
 }
 
@@ -279,6 +341,74 @@ export const OPTION_COPY: Readonly<
   },
 }
 
+/**
+ * Copy of one field that differs by tool.
+ *
+ * Most fields mean the same thing under every tool, so their copy lives in
+ * {@link POLICY_FIELD_COPY} / {@link OPTION_COPY} once. `confirm` does not:
+ * on a session tool `non-owned` means "a session the caller did not create",
+ * while on the two workspace tools that read it, `non-owned` means "a target
+ * workspace other than the caller's current one" (`contract.md` §5). Those
+ * tools override the shared field copy and option labels instead of the
+ * session-worded shared copy being weakened for everyone.
+ */
+export interface ToolFieldCopy {
+  /** The tool-specific label and description for the field. */
+  readonly field: FieldCopy
+  /** Tool-specific Chinese labels for the field's closed value set, by raw value. */
+  readonly options: Readonly<Record<string, string>>
+}
+
+/** Workspace wording of `confirm`: `non-owned` is about the caller's current workspace. */
+const WORKSPACE_CONFIRM_FIELD: FieldCopy = {
+  label: POLICY_FIELD_COPY[PolicyField.Confirm].label,
+  description: '何时要求调用方传入 confirm: true：从不、只对非当前工作区的目标、或总是。',
+}
+
+/** Workspace labels of the three `ConfirmPolicy` values. */
+const WORKSPACE_CONFIRM_OPTIONS: Readonly<Record<string, string>> = {
+  [ConfirmPolicy.Never]: '从不',
+  [ConfirmPolicy.NonOwned]: '非当前工作区才确认',
+  [ConfirmPolicy.Always]: '总是确认',
+}
+
+/**
+ * Per-tool overrides of the shared policy-field copy.
+ *
+ * Only `confirm` on the two workspace tools needs an entry today; a tool not
+ * listed here falls back to the shared tables. The session-worded
+ * {@link POLICY_FIELD_COPY} entry for `confirm` stays untouched.
+ */
+export const TOOL_FIELD_COPY: Readonly<
+  Partial<Record<ToolName, Readonly<Partial<Record<PolicyFieldKey, ToolFieldCopy>>>>>
+> = {
+  [ToolName.WorkspaceDelete]: {
+    [PolicyField.Confirm]: {
+      field: WORKSPACE_CONFIRM_FIELD,
+      options: WORKSPACE_CONFIRM_OPTIONS,
+    },
+  },
+  [ToolName.WorkspaceArchiveSessions]: {
+    [PolicyField.Confirm]: {
+      field: WORKSPACE_CONFIRM_FIELD,
+      options: WORKSPACE_CONFIRM_OPTIONS,
+    },
+  },
+}
+
+/**
+ * Look one tool-scoped field override up.
+ * @param tool - the owning tool's schema key.
+ * @param fieldKey - the policy field key.
+ * @returns the override, or `undefined` when this tool keeps the shared copy.
+ */
+function toolFieldCopyOf(tool: string, fieldKey: string): ToolFieldCopy | undefined {
+  if (!Object.hasOwn(TOOL_FIELD_COPY, tool)) return undefined
+  const table = TOOL_FIELD_COPY[tool as ToolName]
+  if (table === undefined || !Object.hasOwn(table, fieldKey)) return undefined
+  return table[fieldKey as PolicyFieldKey]
+}
+
 /** Number of path segments in a `tools.<tool>.<field>` policy field path. */
 const POLICY_FIELD_PATH_LENGTH = 3
 
@@ -304,16 +434,20 @@ export function groupCopyOf(groupId: string): GroupCopy | undefined {
  * by its key; every other path is looked up in {@link GLOBAL_FIELD_COPY} by
  * its dotted spelling. A path that matches neither — a schema field added
  * without copy — yields `undefined`, and the field model falls back to the
- * schema's own label and description.
+ * schema's own label and description. A tool-scoped override in
+ * {@link TOOL_FIELD_COPY} (workspace `confirm`) wins over the shared field copy.
  *
  * @param path - the leaf's path from the namespace section root.
  * @returns the field's copy, or `undefined` when there is none.
  */
 export function fieldCopyOf(path: readonly string[]): FieldCopy | undefined {
   if (path.length === POLICY_FIELD_PATH_LENGTH && path[0] === TOOLS_SECTION_KEY) {
+    const tool = path[1]
     const key = path[2]
-    if (key !== undefined && Object.hasOwn(POLICY_FIELD_COPY, key)) {
-      return POLICY_FIELD_COPY[key as PolicyFieldKey]
+    if (tool !== undefined && key !== undefined) {
+      const override = toolFieldCopyOf(tool, key)
+      if (override !== undefined) return override.field
+      if (Object.hasOwn(POLICY_FIELD_COPY, key)) return POLICY_FIELD_COPY[key as PolicyFieldKey]
     }
     return undefined
   }
@@ -324,10 +458,16 @@ export function fieldCopyOf(path: readonly string[]): FieldCopy | undefined {
  * The Chinese label of one closed value.
  * @param fieldKey - the field's own key (e.g. `scope`, `status`).
  * @param value - the raw config value (e.g. `all`, `non-owned`).
+ * @param tool - the owning tool when the caller knows it; a tool-scoped
+ * override in {@link TOOL_FIELD_COPY} then wins over the shared labels.
  * @returns the Chinese label, or `undefined` when the field or value has no
  * copy and the caller should keep the schema's label.
  */
-export function optionCopyOf(fieldKey: string, value: string): string | undefined {
+export function optionCopyOf(fieldKey: string, value: string, tool?: string): string | undefined {
+  if (tool !== undefined) {
+    const override = toolFieldCopyOf(tool, fieldKey)
+    if (override !== undefined && Object.hasOwn(override.options, value)) return override.options[value]
+  }
   if (!Object.hasOwn(OPTION_COPY, fieldKey)) return undefined
   const table = OPTION_COPY[fieldKey as PolicyFieldKey]
   if (table === undefined || !Object.hasOwn(table, value)) return undefined

@@ -215,6 +215,17 @@ export const TOOL_POLICY_DEFAULTS: Readonly<Record<ToolName, Partial<ToolPolicyV
   [ToolName.SessionSend]: {},
   [ToolName.SessionWake]: {},
   [ToolName.SessionWait]: {},
+  [ToolName.WorkspaceList]: {},
+  [ToolName.WorkspaceCreate]: {},
+  [ToolName.WorkspaceRename]: {},
+  [ToolName.WorkspaceMove]: {},
+  // Deleting a workspace registration and archiving a whole workspace are the
+  // only workspace mutations that call for an explicit confirmation.
+  [ToolName.WorkspaceDelete]: { confirm: ConfirmPolicy.Always },
+  [ToolName.WorkspaceMoveSession]: {},
+  [ToolName.WorkspacePinSession]: {},
+  [ToolName.WorkspaceUnpinSession]: {},
+  [ToolName.WorkspaceArchiveSessions]: { confirm: ConfirmPolicy.Always },
 }
 
 /** One tool's policy schema, carrying its own (empty) partial default. */

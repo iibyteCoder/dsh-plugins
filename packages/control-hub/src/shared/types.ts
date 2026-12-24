@@ -307,6 +307,10 @@ export interface WorkspaceSummary {
   readonly title?: unknown
   readonly path?: unknown
   readonly sessionIds?: unknown
+  /** ISO-8601 creation instant the registry reports; absent on a partial record. */
+  readonly createdAt?: unknown
+  /** ISO-8601 last-mutation instant the registry reports; absent on a partial record. */
+  readonly updatedAt?: unknown
 }
 
 /**

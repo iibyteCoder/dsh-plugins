@@ -1,7 +1,7 @@
 {
   "name": "dsh-control-hub",
-  "version": "0.1.0",
-  "description": "Cross-session tools for DeepSeek Harness",
+  "version": "0.2.0",
+  "description": "Cross-session and workspace tools for DeepSeek Harness",
   "license": "MIT",
   "type": "module",
   "main": "lib/index.js",

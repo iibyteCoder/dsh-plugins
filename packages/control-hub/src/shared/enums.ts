@@ -33,6 +33,24 @@ export enum ToolName {
   SessionWake = 'session_wake',
   SessionWait = 'session_wait',
   SessionSearch = 'session_search',
+  /** List the workspaces in sidebar order, with their session counts. */
+  WorkspaceList = 'workspace_list',
+  /** Register an existing directory as a workspace. */
+  WorkspaceCreate = 'workspace_create',
+  /** Change one workspace's title. */
+  WorkspaceRename = 'workspace_rename',
+  /** Move one workspace within the sidebar order. */
+  WorkspaceMove = 'workspace_move',
+  /** Delete one workspace registration, keeping its directory and sessions. */
+  WorkspaceDelete = 'workspace_delete',
+  /** Move one session within its workspace's session order. */
+  WorkspaceMoveSession = 'workspace_move_session',
+  /** Pin one session ahead of the unpinned ones. */
+  WorkspacePinSession = 'workspace_pin_session',
+  /** Remove one session's pin. */
+  WorkspaceUnpinSession = 'workspace_unpin_session',
+  /** Archive every unarchived session of one workspace. */
+  WorkspaceArchiveSessions = 'workspace_archive_sessions',
 }
 
 /**
@@ -145,6 +163,56 @@ export enum WorkspaceAttribution {
   /** Neither registration nor a containing workspace applies. */
   None = 'none',
 }
+
+/**
+ * Why a `workspace` argument did not resolve to exactly one workspace.
+ *
+ * The three failures are different answers, not one: an empty needle is a
+ * parameter error, an unknown one is a miss the caller may have spelled wrong,
+ * and an ambiguous one names several real workspaces and must show them. The
+ * selector reports which happened instead of collapsing all three into "no
+ * match", because only the ambiguous case can be resolved by looking at the
+ * candidates.
+ */
+export enum WorkspaceSelectorFailure {
+  /** The argument was empty after trimming: nothing to match. */
+  EmptyNeedle = 'empty',
+  /** No workspace matches the argument by id, path or title. */
+  NotFound = 'not-found',
+  /** Several workspaces share the requested title; the caller must pick by id. */
+  Ambiguous = 'ambiguous',
+}
+
+/**
+ * The stable error codes the workspace controller and registry can report.
+ *
+ * These are the `code` values of the host `RemoteError`s the workspace tools
+ * translate into text (contract §4 S2), so the tool layer compares against these
+ * members instead of repeating the wire spellings. An enum object rather than an
+ * `enum` because each member is compared against a plain string read off the
+ * host error, for the reason stated at the top of this file.
+ *
+ * Declared here rather than per tool because several tools map the same code:
+ * `workspace_delete`, `workspace_rename` and `workspace_archive_sessions` all
+ * have to tell a not-found apart from a name conflict.
+ */
+export const WorkspaceHostErrorCode = {
+  /** The directory is not an existing absolute path the host can register. */
+  InvalidPath: 'workspace/invalid-path',
+  /** Another workspace already carries that title. */
+  NameConflict: 'workspace/name-conflict',
+  /** No workspace carries that identity (the argument named a stale id). */
+  NotFound: 'workspace/not-found',
+  /** One or more of the workspace's sessions has running work; nothing was written. */
+  SessionsActive: 'workspace/sessions-active',
+  /** The requested reorder anchor is not a valid position (e.g. a workspace moved before itself). */
+  MoveInvalid: 'workspace/move-invalid',
+  /** The request itself was malformed (blank title, bad shape). */
+  BadRequest: 'gateway/bad-request',
+} as const
+
+export type WorkspaceHostErrorCode =
+  (typeof WorkspaceHostErrorCode)[keyof typeof WorkspaceHostErrorCode]
 
 /** Outcome of `session_wait`, distinguishing the five terminal states. */
 export enum WaitOutcome {

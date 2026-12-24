@@ -42,6 +42,15 @@ const ALL_TOOLS = [
   'session_wake',
   'session_wait',
   'session_search',
+  'workspace_list',
+  'workspace_create',
+  'workspace_rename',
+  'workspace_move',
+  'workspace_delete',
+  'workspace_move_session',
+  'workspace_pin_session',
+  'workspace_unpin_session',
+  'workspace_archive_sessions',
 ]
 
 describe('plugin entry', () => {

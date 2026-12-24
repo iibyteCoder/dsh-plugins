@@ -1,18 +1,19 @@
 # dsh-control-hub
 
-DeepSeek Harness（DSH）的跨会话工具插件：查看、创建、管理会话，并在会话之间**投递消息、请求处理、等待空闲、搜索内容**。
+DeepSeek Harness（DSH）的跨会话与工作区工具插件：查看、创建、管理会话，在会话之间**投递消息、请求处理、等待空闲、搜索内容**，并管理侧栏中的**工作区**（登记、改名、排序、删除登记、会话置顶与批量归档）。
 
 以 DSH `0.3.0-rc.2` 为目标宿主版本（开发依赖与宿主版本一一对应，见「[宿主版本对应](#宿主版本对应)」），TypeScript 源码；运行时依赖只有宿主 runtime resolution 提供的 `@deepseek-ai/dsh-tools` 与 `@deepseek-ai/schemastery`。测试使用 `tsx --test`。
 
 ## 概述
 
-插件向宿主注册 10 个工具，覆盖三类能力：
+插件（`dsh-control-hub` 0.2.0）向宿主注册 19 个工具，覆盖四类能力：
 
 - **查看**：列出会话（workspace、cwd、状态、模型、权限预设、所有者），读取单个会话的元数据与最近消息，按正文搜索会话。
 - **管理**：创建会话、修改标题、切换模型、切换权限预设、归档关闭、恢复归档。
 - **通信**：向其它会话投递消息（不唤醒）、请求目标立即处理消息（空闲 followup / 运行中 steer）、等待目标空闲并取回最新回复。
+- **工作区**：按侧栏顺序列出工作区；把已存在目录登记为工作区、改名、调整顺序、删除登记；调整工作区内的会话顺序与置顶；按工作区批量归档会话。
 
-每个工具都有独立的细粒度策略（`scope` / `targets` / `confirm` / `allowSelf` / `limit` …），在目标 profile 的 `cordis.patch.yml` 中配置；未配置时使用下表的历史默认行为。
+会话工具都有独立的细粒度策略（`scope` / `targets` / `confirm` / `allowSelf` / `limit` …）；工作区工具只读 `enabled`（`workspace_delete` 与 `workspace_archive_sessions` 另读 `confirm`）。策略都在目标 profile 的 `cordis.patch.yml` 中配置，未配置时使用下文的历史默认行为。
 
 ## 设计原则：会话是独立个体
 
@@ -58,6 +59,12 @@ DeepSeek Harness（DSH）的跨会话工具插件：查看、创建、管理会�
         timeoutMaxMs: 60000
         reply: true
         replyMaxChars: 4000
+      workspace_list:
+        enabled: true
+      workspace_delete:
+        confirm: always        # 默认值：删除工作区登记前要求 confirm: true
+      workspace_archive_sessions:
+        confirm: always        # 默认值：批量归档工作区会话前要求 confirm: true
     ownership:
       record: true
     permission:
@@ -71,7 +78,7 @@ DeepSeek Harness（DSH）的跨会话工具插件：查看、创建、管理会�
 
 - **HMR 热重载**：DSH 监听 profile 配置变化，修改 `cordis.patch.yml` 后无需重启；若宿主没有拾取到，再重启 DSH。
 - **策略字段热更新**：`tools` / `ownership` / `permission` / `filters` 四个节点是 schemastery 的 volatile 字段，DSH 设置服务因此可以把它们渲染成可编辑表单，并把修改就地提交给运行中的插件；**下一次工具调用**即使用新值，无需重载。`enabled` 是例外：它决定“注册哪些工具”，在插件挂载时确定，改动后需要重载插件才增减工具。
-- **`tools` 是 10 个工具的固定键对象，不是 dict**：`session_list` … `session_search` 每个工具名在 schema 里各有一个固定键，写错或写不存在的工具名不会生效（校验时被丢弃），也不会被当成新工具；`tools` 用对象而不是 `z.dict(...)` 是 volatile 的要求——schemastery 不允许在 dict 内部标记 volatile 字段，设置服务也只递归 `object` 节点。
+- **`tools` 是 19 个工具的固定键对象，不是 dict**：`session_list` … `workspace_archive_sessions` 每个工具名在 schema 里各有一个固定键，写错或写不存在的工具名不会生效（校验时被丢弃），也不会被当成新工具；`tools` 用对象而不是 `z.dict(...)` 是 volatile 的要求——schemastery 不允许在 dict 内部标记 volatile 字段，设置服务也只递归 `object` 节点。
 - **`enabled: false` 的工具直接消失**：模型工具表里不再出现该工具，调用会得到“未知工具”，而不是运行时报错。
 - **配置来源仍是 profile**：设置页的修改写回同一份 profile 配置；插件没有独立于 profile 的私有配置文件。
 - **非法值回退默认，不抛异常**：字段类型或取值不合法时，该字段回退到该工具的默认值，其余字段不受影响。
@@ -101,6 +108,17 @@ DeepSeek Harness（DSH）的跨会话工具插件：查看、创建、管理会�
 | `replyMaxChars` | 1–10000 | `2000` | `session_wait` 回复截断长度 |
 
 数值字段还有各工具自己的运行上限：`session_search.limit` 最多 50（后端只取一页），`session_list.limit` 最多 200，`recent` 最多 50。
+
+### 工作区工具字段
+
+工作区工具的字段映射是冻结的（`src/client/model/tool-fields.ts`）：设置台只显示、运行时也只读下面这些字段。
+
+| 工具 | 读取的字段 |
+| --- | --- |
+| `workspace_list`、`workspace_create`、`workspace_rename`、`workspace_move`、`workspace_move_session`、`workspace_pin_session`、`workspace_unpin_session` | `enabled` |
+| `workspace_delete`、`workspace_archive_sessions` | `enabled`、`confirm` |
+
+其余策略字段（`scope` / `targets` / `allowSelf` / `allowArchived` / `attribution` / `whenRunning` / `task` / `workspace` / `allowTitle` / `allowModel` / `limit` / `recent` / `status` / `timeoutMaxMs` / `reply` / `replyMaxChars`）对工作区工具既不显示也不读取；在 `cordis.patch.yml` 里写了也不会改变这些工具的行为。
 
 ### 会话权限预设
 
@@ -133,6 +151,15 @@ DeepSeek Harness（DSH）的跨会话工具插件：查看、创建、管理会�
 | `session_send` | enabled，`targets: any`，`confirm: never`，`allowSelf: false`，`allowArchived: false`，`attribution: true` |
 | `session_wake` | enabled，`targets: any`，`confirm: never`，`allowSelf: false`，`allowArchived: false`，`whenRunning: steer`，`attribution: true` |
 | `session_wait` | enabled，`timeoutMaxMs: 120000`，`reply: true`，`replyMaxChars: 2000` |
+| `workspace_list` | enabled |
+| `workspace_create` | enabled |
+| `workspace_rename` | enabled |
+| `workspace_move` | enabled |
+| `workspace_delete` | enabled，`confirm: always` |
+| `workspace_move_session` | enabled |
+| `workspace_pin_session` | enabled |
+| `workspace_unpin_session` | enabled |
+| `workspace_archive_sessions` | enabled，`confirm: always` |
 | `ownership.record` | `true` |
 | `permission.inherit` | `true` |
 | `permission.defaultPreset` | `''`（不干预） |
@@ -172,6 +199,15 @@ DeepSeek Harness（DSH）的跨会话工具插件：查看、创建、管理会�
 | `session_wake` | `session_id`、`message`（均必填）、`confirm`（按策略出现） | 是（`followup` / `steer`） | `never` |
 | `session_wait` | `session_id`（必填）、`timeout_ms`（默认/上限取配置）、`confirm`（按策略出现） | 否（只等待） | `never` |
 | `session_search` | `query`（必填）、`limit`（默认取配置，最大 50）、`cwd` | 否 | 不需要 |
+| `workspace_list` | 无 | 否（只读） | 不需要 |
+| `workspace_create` | `path`（必填）、`title` | 否 | 不需要 |
+| `workspace_rename` | `workspace`、`title`（均必填） | 否 | 不需要 |
+| `workspace_move` | `workspace`（必填）、`before` | 否 | 不需要 |
+| `workspace_delete` | `workspace`（必填）、`confirm`（按策略出现） | 否（只删登记） | `always` |
+| `workspace_move_session` | `workspace`、`session_id`（均必填）、`before` | 否 | 不需要 |
+| `workspace_pin_session` | `session_id`（必填） | 否 | 不需要 |
+| `workspace_unpin_session` | `session_id`（必填） | 否 | 不需要 |
+| `workspace_archive_sessions` | `workspace`（必填）、`confirm`（按策略出现） | 否（只归档，需目标无活跃会话） | `always` |
 
 补充说明：
 
@@ -195,6 +231,65 @@ DeepSeek Harness（DSH）的跨会话工具插件：查看、创建、管理会�
 - `session_list` 的 `status` 在参数 schema 中带 `enum`（`all` / `running` / `idle` / `blank` / `archived`），拼错的值由宿主直接拒绝，不再静默回退成 `all`；执行层仍保留一次归一化作为兜底。
 - `session_list` 分页：先按全部过滤条件得到完整集合，再 `slice(offset, offset + limit)`。`offset` 小于 0 夹到 0，非数字回落到 0，超过匹配总数时返回 `未找到匹配的会话。`。页脚在 `offset === 0` 时保持 `共 N 个会话（显示 M 个）`，`offset > 0` 时改为 `共 N 个会话（第 X–Y 条，共 N 条匹配）`（X = offset+1，Y = offset+M）；当后面还有匹配行时追加一行 `还有 Z 条未显示，增大 offset 继续`。
 - `session_search` 每个会话只渲染一条最佳命中片段（截断 200 字符），摘要格式为 `共 N 条命中，涉及 M 个会话（显示 K 个）`：N 是宿主原始命中条数，M 是去重后的会话数，K 是实际渲染行数。
+- **工作区相关语义**：9 个工作区工具的选择器、`filters`、`confirm`、错误与部分成功口径见「[工作区管理](#工作区管理)」。
+
+## 工作区管理
+
+9 个 `workspace_` 工具管理侧栏里的工作区：登记、改名、排序、删除登记、会话排序与置顶、批量归档。写操作只走宿主的 `workspaceController`，读路径只走 `workspaceRegistry.list()` 与 `archivedSessionIds` / `pinnedSessionIds` 两个 getter；插件**不直接改存储**，也**不创建目录、不搬移目录**。
+
+### 边界
+
+- **只登记已存在的目录**：`workspace_create` 把已有目录登记成工作区；目录是否存在、是否合法由宿主校验（如 `workspace/invalid-path`），插件不会替你建目录。
+- **删除只删登记**：`workspace_delete` 删除工作区记录，目录、会话日志、归档与置顶集合都不动，原会话变为未分组。删掉的若是默认工作区，宿主不会再自动创建（插件无法识别默认工作区，不做特判，只在结果里保留这条说明）。
+- **批量归档保留工作区**：`workspace_archive_sessions` 归档工作区内全部未归档会话，工作区本身保留；可用 `session_open` 逐个恢复。
+- **不强制停止会话**：宿主的批量归档遇到任何活跃会话（turn / subagent / job / schedule）会整单拒绝（`workspace/sessions-active`），零写入；插件不会自动停止会话，需要时请先 `session_close`（它走 `stopActivity`）或等待空闲。
+- **会话挂靠与单会话归档仍走既有工具**：把会话加入/移出工作区用 `session_update.workspace`（要求会话 cwd 等于工作区 path），单会话归档用 `session_close` / `session_open`。
+
+### 选择器（`workspace` 参数）
+
+`workspace_rename` / `workspace_move` / `workspace_delete` / `workspace_move_session` / `workspace_archive_sessions` 的 `workspace` 参数，以及 `workspace_move` 的 `before`，都按**固定优先级**解析，命中即停：
+
+1. `id`：精确、大小写敏感；
+2. `path`：规范化后比较（大小写不敏感、忽略尾部分隔符）；
+3. `title`：忽略大小写；命中多个时报错并列出全部候选（id / 标题 / 路径），**不会任选其一**。
+
+都匹配不到返回「工作区不存在: `<needle>`」；空串按参数错误处理。遇到歧义请改用 id 或 path；`workspace_list` 会显示完整 id。
+
+### `filters` 的约束
+
+`filters.denyWorkspaces` / `filters.allowWorkspaces` 与会话工具同源（`deny` 优先；`allow` 为空表示不限制，非空表示白名单）：
+
+- `workspace_list` 只显示通过 filters 的工作区；全被过滤时返回空提示，不算错误。
+- 以工作区为目标的写工具（`workspace_rename` / `workspace_move` / `workspace_delete` / `workspace_move_session` / `workspace_archive_sessions`，以及 `workspace_move` 的 `before`）在目标被 filters 隐藏时**拒绝执行并返回错误文本，不会调用宿主写方法**。
+- `workspace_create` 用「`path` + 给定 `title`（缺省取路径末段）」构成的目标做同一判定，不可见同样拒绝。
+- `workspace_pin_session` / `workspace_unpin_session` 只按 `session_id` 操作，不做 filters 检查。
+
+### `confirm`
+
+只有 `workspace_delete` 与 `workspace_archive_sessions` 读 `confirm`，默认值都是 **`always`**（必须显式传 `confirm: true`）；其余 7 个工作区工具不读该字段，参数里也不会出现。
+
+`non-owned` 表示「目标不是调用方当前所在的工作区」：调用方 cwd 所属的工作区（与 `workspace_list` 的 `[当前]` 标记同一判定）等于目标时不要求确认，否则要求；拿不到调用方 cwd 时按非 own 处理（需要确认）。`never` 一律不要求。
+
+### 9 个工具
+
+| 工具 | 参数 | 行为 |
+| --- | --- | --- |
+| `workspace_list` | 无 | 按侧栏顺序列出工作区：序号、`[当前]` 标记、标题、完整 id、path、会话数（该工作区有归档/置顶会话时附 `（归档 a，置顶 p）`）；被 filters 隐藏的工作区数量会单独提示。只读。 |
+| `workspace_create` | `path`（必填）、`title` | 只登记已存在目录（不创建目录）；同路径已登记时返回已有工作区（`created: false`），即使传了 `title` 也不改名；新建后若给了非空 `title` 且与宿主返回的默认标题不同，再调用一次 `rename`；改名失败按**部分成功**报告（已创建 + 改名失败原因 + 提示用 `workspace_rename` 重试），不报整体失败。 |
+| `workspace_rename` | `workspace`、`title`（均必填） | `title` trim 后为空 → 参数错误、不调宿主；重名由宿主拒绝（`workspace/name-conflict`）。 |
+| `workspace_move` | `workspace`、`before` | 把工作区移到 `before` 之前；省略 `before` 表示移到末尾；`before` 指向自身 → 拒绝。成功后返回新的完整顺序。 |
+| `workspace_delete` | `workspace`、`confirm` | 只删登记（见「边界」）；结果包含被删工作区 id/标题、原会话数（变为未分组）、目录与会话日志未动、归档/置顶集合不变的说明，以及默认工作区不会再自动创建的固定提示。 |
+| `workspace_move_session` | `workspace`、`session_id`（均必填）、`before` | 只对**已属于该工作区**的会话生效：`session_id` 不在工作区时拒绝，并提示可先用 `session_update.workspace` 移入；`before` 必须也在同一工作区且不能等于自身；成功后返回该工作区内的新会话顺序。 |
+| `workspace_pin_session` | `session_id`（必填） | 置顶会话（要求会话存在且未归档）；失败原因透传（归档会话提示用 `session_open`）。返回当前置顶集合。 |
+| `workspace_unpin_session` | `session_id`（必填） | 取消置顶，幂等；返回当前置顶集合。 |
+| `workspace_archive_sessions` | `workspace`、`confirm` | 归档该工作区全部未归档会话；结果报告本次新归档数量（最多列出前 10 个 id，更多时写「…等共 K 个」），并说明工作区保留、可用 `session_open` 逐个恢复；有活跃会话时整单拒绝，说明「未归档任何会话（未写入）」，尽量列出活跃会话与活动类型，提示用 `session_close` 或等待空闲；`details` 不可读时仍给出宿主 message 并提示看 `session_list status=running`。 |
+
+### 错误与结果
+
+- 失败统一返回以 `control-hub: ` 开头的文本，不向 agent 抛异常；宿主错误会带上动作、目标（标题/id）与宿主 message（有 `code` 时一并带出，如 `workspace/name-conflict`）。
+- 参数非法、选择器解析失败、filters 拦截、`confirm` 未给 → **零宿主写调用**。
+- profile 缺少 `workspaceRegistry` 或 `workspaceController` 时分别返回「… service is unavailable in this profile」文本，不崩。
+- 写操作成功的结果包含可回读事实（id、标题、数量或新顺序）。
 
 ## 消息语义
 
@@ -279,7 +374,7 @@ ${DSH_HOME:-~/.dsh}/storages/control-hub/owners.json
 pnpm install   # 安装 TypeScript、tsx、schemastery 与宿主类型包
 pnpm check     # tsc --noEmit，检查 src 与 test 类型
 pnpm build     # rimraf lib 后 tsc -p tsconfig.build.json，src/ → lib/
-pnpm test      # tsx --test，全部 491 个测试
+pnpm test      # tsx --test，运行全部测试（数量见运行输出）
 ```
 
 安装到指定 profile（`lib/` 已被 gitignore，必须先构建）：
@@ -338,6 +433,10 @@ dsh plugin --profile <name> add link:D:\myprojects\code\dsh-plugins\packages\con
 - **没有发送预算**：不限制消息条数、频率或目标数量，需要节制时由调用方自行控制。
 - **`confirm` 不是安全边界**：它只用于防止误操作，不能阻止有意操作。
 - **`enabled: false` 是注册期行为**：修改后由 HMR 触发插件重新 apply；若宿主未重新加载，工具仍按旧表存在。
+- **工作区工具只动登记**：`workspace_*` 只登记、排序或删除工作区记录，不创建目录、不搬移目录；会话的 cwd 仍是身份字段，跨目录“移动”不存在（见上一条）。
+- **`workspace_delete` 不可撤销**：删除登记后原会话变为未分组，需要重新登记；删除的是默认工作区时不会再自动创建。
+- **批量归档不停止会话**：`workspace_archive_sessions` 遇到活跃会话整单拒绝（零写入），插件不会代你停止或等待。
+- **工作区选择器要求唯一**：标题重名时必须改用 id 或 path，否则工具会报歧义并列出候选。
 
 ## 与 Codex 协作工具的对应关系
 
@@ -349,6 +448,7 @@ dsh plugin --profile <name> add link:D:\myprojects\code\dsh-plugins\packages\con
 | `wait_agent` | `session_wait` | 等待目标空闲（默认/上限 120s，夹紧 1s–600s），取回最新 assistant 回复。 |
 | （列表 / 查看） | `session_list` / `session_get` | 定位会话 id、查看元数据与最近消息。 |
 | （无直接对应） | `session_search` / `session_close` / `session_open` / `session_update` | 内容搜索、归档管理、标题、模型、权限预设与工作区分组调整。 |
+| （无直接对应） | `workspace_list` … `workspace_archive_sessions` | 工作区登记、改名、排序、删除登记、会话排序/置顶与按工作区批量归档。 |
 
 ## 许可证
 

@@ -92,8 +92,12 @@ export const CONFIG_CLASS = {
   railLabel: 'control-hub-config__rail-label',
   /** A bulk enable/disable text action in the rail heading. */
   railBulk: 'control-hub-config__rail-bulk',
-  /** The scrolling list of the ten tool rows. */
+  /** The scrolling list of the nineteen tool rows, split into two sections. */
   railList: 'control-hub-config__rail-list',
+  /** One rail section: its heading plus the tool rows under it. */
+  railSection: 'control-hub-config__rail-section',
+  /** The heading above one rail section (「会话工具」/「工作区工具」). */
+  railSectionTitle: 'control-hub-config__rail-section-title',
   /** One rail row: a select button plus (for tools) a switch. */
   railItem: 'control-hub-config__rail-item',
   /** The selected rail row. */
@@ -400,8 +404,9 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
 /*
  * The console: one card, two panes, one fixed height.
  *
- * The left pane lists the ten tools (scrolling if the viewport is short) and
- * pins the plugin-wide group to its footer; the right pane shows the selected
+ * The left pane lists the nineteen tools in two headed sections (session tools,
+ * workspace tools; scrolling if the viewport is short) and pins the plugin-wide
+ * group to its footer; the right pane shows the selected
  * group with its header fixed and only its field list scrolling. The height of
  * the card therefore never depends on the selected group, and no pane pins
  * itself to the viewport — the page scrolls the whole card as one block.
@@ -486,6 +491,24 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   border: 2px solid transparent;
   background: color-mix(in srgb, var(--dsw-alias-label-tertiary, #6b7280) 40%, transparent);
   background-clip: content-box;
+}
+.${CONFIG_CLASS.railSection} {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.${CONFIG_CLASS.railSection} + .${CONFIG_CLASS.railSection} {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--control-hub-border);
+}
+.${CONFIG_CLASS.railSectionTitle} {
+  flex: none;
+  padding: 4px 8px 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--dsw-alias-label-tertiary, #6b7280);
 }
 .${CONFIG_CLASS.railFoot} {
   flex: none;

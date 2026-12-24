@@ -21,7 +21,10 @@ import {
   type FieldDescriptor,
   type FieldGroup,
 } from '../../src/client/model/field-model.js'
+import { TOOL_SECTION_COPY, sectionCopyOf } from '../../src/client/model/field-copy.js'
+import { TOOL_SECTIONS, ToolSection } from '../../src/client/model/tool-fields.js'
 import { normalizeSchemaNode, type ConfigEnumOption } from '../../src/client/model/schema-tree.js'
+import { ToolName } from '../../src/shared/enums.js'
 import {
   SaveOutcomeKind,
   SettingsAvailability,
@@ -56,6 +59,7 @@ import {
   stagedValue,
   textValue,
   toggleValue,
+  toolSections,
   withAllEnabled,
   withoutGroup,
 } from '../../src/client/ui/view-model.js'
@@ -233,9 +237,9 @@ describe('hero stats', () => {
     const groups = fieldsFor(normalizeSchemaNode(mockConfigSchema()), snapshotOf({}))
     const stats = configStats(groups, new Map())
 
-    assert.equal(stats.tools, 10)
-    assert.equal(stats.enabled, 10)
-    assert.equal(stats.fields, 54)
+    assert.equal(stats.tools, 19)
+    assert.equal(stats.enabled, 19)
+    assert.equal(stats.fields, 65)
   })
 
   test('a staged enabled=false counts the tool as off, before it is saved', () => {
@@ -243,9 +247,9 @@ describe('hero stats', () => {
     const staged = new Map<string, unknown>([[pathKey(['tools', 'session_list', 'enabled']), false]])
     const stats = configStats(groups, staged)
 
-    assert.equal(stats.tools, 10)
-    assert.equal(stats.enabled, 9)
-    assert.equal(stats.fields, 54)
+    assert.equal(stats.tools, 19)
+    assert.equal(stats.enabled, 18)
+    assert.equal(stats.fields, 65)
   })
 
   test('the plugin-wide group is not a tool, but its leaves still count as fields', () => {
@@ -277,10 +281,10 @@ describe('rail switches', () => {
   test('every tool has exactly one enabled leaf, and only tools are tools', () => {
     const fields = enabledFields(groups)
 
-    assert.equal(fields.length, 10)
+    assert.equal(fields.length, 19)
     assert.equal(fields.every((field) => field.key === 'enabled'), true)
-    assert.equal(new Set(fields.map((field) => field.path[1])).size, 10)
-    assert.equal(groups.filter(isToolGroup).length, 10)
+    assert.equal(new Set(fields.map((field) => field.path[1])).size, 19)
+    assert.equal(groups.filter(isToolGroup).length, 19)
     assert.equal(groups.filter((group) => !isToolGroup(group)).length, 1)
   })
 
@@ -295,11 +299,11 @@ describe('rail switches', () => {
     assert.deepEqual(detailFieldsOf(general).map((field) => field.key), general.fields.map((field) => field.key))
   })
 
-  test('全部停用 stages all ten switches; 全部启用 clears them again', () => {
+  test('全部停用 stages all nineteen switches; 全部启用 clears them again', () => {
     const off = withAllEnabled(groups, new Map(), false)
 
-    assert.equal(off.size, 10)
-    assert.equal(changeCount(leavesOf(groups), off), 10)
+    assert.equal(off.size, 19)
+    assert.equal(changeCount(leavesOf(groups), off), 19)
 
     const back = withAllEnabled(groups, off, true)
     assert.equal(back.size, 0)
@@ -364,8 +368,11 @@ describe('section copy', () => {
   test('the subtitle says what the page configures and that saving is immediate', () => {
     assert.equal(
       CONFIG_COPY.subtitle,
-      '控制 10 个会话工具是否启用、能查看和操作哪些会话，以及创建、发送、唤醒和等待时的行为。修改后点击保存立即生效，无需重启。',
+      '控制 10 个会话工具与 9 个工作区工具是否启用、能查看和操作哪些会话与工作区，以及创建、发送、唤醒、等待会话和创建、排序、删除、归档工作区时的行为。修改后点击保存立即生效，无需重启。',
     )
+    assert.match(CONFIG_COPY.subtitle, /10 个会话工具/)
+    assert.match(CONFIG_COPY.subtitle, /9 个工作区工具/)
+    assert.match(CONFIG_COPY.subtitle, /修改后点击保存立即生效，无需重启/)
   })
 })
 
@@ -530,7 +537,7 @@ describe('field hint', () => {
     const groups = fieldsFor(schema, snapshotOf({}))
     const hints = leavesOf(groups).map((field) => fieldHint(field))
 
-    assert.equal(hints.length, 54)
+    assert.equal(hints.length, 65)
     for (const hint of hints) {
       assert.ok(hint !== undefined && hint.length > 0)
     }
@@ -645,16 +652,50 @@ describe('field groups', () => {
     assert.deepEqual(fieldsFor(undefined, snapshotOf({})), [])
   })
 
-  test('the plugin schema yields eleven groups and 54 leaves', () => {
+  test('the plugin schema yields twenty groups and 65 leaves', () => {
     const schema = normalizeSchemaNode(mockConfigSchema())
     const groups = fieldsFor(schema, snapshotOf({}))
 
-    assert.equal(groups.length, 11)
-    assert.equal(leavesOf(groups).length, 54)
+    assert.equal(groups.length, 20)
+    assert.equal(leavesOf(groups).length, 65)
     assert.deepEqual(groups.map((group) => group.id).slice(0, 2), ['session_list', 'session_get'])
     assert.equal(groups[0]?.title, '列出会话')
     assert.equal(groups.at(-1)?.id, 'general')
     assert.equal(groups.at(-1)?.title, '全局设置')
+  })
+})
+
+describe('tool sections', () => {
+  test('the rail splits the nineteen tools into a session section of ten and a workspace section of nine', () => {
+    const groups = fieldsFor(normalizeSchemaNode(mockConfigSchema()), snapshotOf({}))
+    const sections = toolSections(groups)
+
+    assert.deepEqual(sections.map((section) => section.section), TOOL_SECTIONS)
+    assert.deepEqual(sections.map((section) => section.title), [
+      sectionCopyOf(ToolSection.Session).title,
+      sectionCopyOf(ToolSection.Workspace).title,
+    ])
+    assert.deepEqual(sections.map((section) => section.title), ['会话工具', '工作区工具'])
+    assert.deepEqual(sections.map((section) => section.groups.length), [10, 9])
+    assert.equal(sections[0]?.groups.every((group) => group.section === ToolSection.Session), true)
+    assert.equal(sections[1]?.groups.every((group) => group.section === ToolSection.Workspace), true)
+    // Every tool appears exactly once, in page order; the plugin-wide group is in neither section.
+    assert.deepEqual(
+      sections.flatMap((section) => section.groups.map((group) => group.id)),
+      groups.filter(isToolGroup).map((group) => group.id),
+    )
+    assert.equal(sections.flatMap((section) => section.groups).some((group) => group.id === GLOBAL_GROUP_ID), false)
+    assert.deepEqual(TOOL_SECTION_COPY[ToolSection.Session], sectionCopyOf(ToolSection.Session))
+  })
+
+  test('a tool whose section is unknown stays visible under the first section', () => {
+    const groups = fieldsFor(normalizeSchemaNode(mockConfigSchema()), snapshotOf({}))
+    const unknown: FieldGroup = { id: 'future_tool', title: 'Future Tool', fields: [] }
+    const sections = toolSections([...groups, unknown])
+
+    assert.equal(sections[0]?.groups.some((group) => group.id === 'future_tool'), true)
+    assert.equal(sections[1]?.groups.some((group) => group.id === 'future_tool'), false)
+    assert.equal(sections[0]?.groups.length, 11)
   })
 })
 
@@ -702,13 +743,18 @@ describe('stylesheet', () => {
     assert.ok(CONFIG_STYLESHEET.includes('translateX(16px)'), 'switch thumb travel')
   })
 
-  test('group icons are inline SVG drawn by GroupIcon rather than a text glyph', () => {
+  test('group icons are inline SVG drawn by GroupIcon for every tool, not a text glyph', () => {
     const iconSource = readFileSync(new URL('../../src/client/ui/GroupIcon.tsx', import.meta.url), 'utf8')
     const groupSource = readFileSync(new URL('../../src/client/ui/ConfigGroup.tsx', import.meta.url), 'utf8')
 
     assert.ok(iconSource.includes('<svg'), 'GroupIcon should render an inline svg')
     assert.ok(groupSource.includes('GroupIcon'), 'ConfigGroup should render the group icon')
     assert.equal(groupSource.includes('▶'), false, 'ConfigGroup should not use a text chevron')
+    // Every tool has a glyph entry keyed by its ToolName member, plus the plugin-wide group.
+    for (const member of Object.keys(ToolName)) {
+      assert.ok(iconSource.includes(`ToolName.${member}`), `GroupIcon is missing an icon for ${member}`)
+    }
+    assert.ok(iconSource.includes('GLOBAL_GROUP_ID'), 'GroupIcon should also key the plugin-wide glyph')
   })
 
   test('an existing stylesheet element is re-synced, not skipped, after a hot swap', () => {
@@ -728,13 +774,16 @@ describe('stylesheet', () => {
     assert.equal(CONFIG_STYLESHEET.includes('data-active'), false, 'panels are not stacked any more')
   })
 
-  test('the rail pins the plugin-wide group in a footer and keeps a switch in each tool row', () => {
+  test('the rail pins the plugin-wide group in a footer, renders both sections and keeps a switch in each tool row', () => {
     const railSource = readFileSync(new URL('../../src/client/ui/ToolRail.tsx', import.meta.url), 'utf8')
     const switchSource = readFileSync(new URL('../../src/client/ui/Switch.tsx', import.meta.url), 'utf8')
     const panelSource = readFileSync(new URL('../../src/client/ui/ConfigPanel.tsx', import.meta.url), 'utf8')
 
-    assert.ok(railSource.includes('CONFIG_CLASS.railList'), 'the ten tools live in the scrolling list')
+    assert.ok(railSource.includes('CONFIG_CLASS.railList'), 'the nineteen tools live in the scrolling list')
     assert.ok(railSource.includes('CONFIG_CLASS.railFoot'), 'the plugin-wide group lives in the pinned footer')
+    assert.ok(railSource.includes('toolSections'), 'the rail renders the sections the view model returns')
+    assert.ok(railSource.includes('CONFIG_CLASS.railSectionTitle'), 'each section renders its heading')
+    assert.ok(railSource.includes('CONFIG_CLASS.railSection'), 'the rows are grouped per section')
     assert.ok(railSource.includes('<Switch'), 'each tool row renders a switch')
     assert.ok(switchSource.includes('role="switch"'), 'the shared switch carries the switch role')
     assert.ok(panelSource.includes('<ToolRail'), 'the page renders the rail component')

@@ -18,8 +18,8 @@
  * throws (a shape this page's model did not anticipate) then blanks one group
  * with a line of copy, instead of taking the whole slot entry down with it.
  * That is the failure mode the Host's renderer would otherwise produce — one
- * crashed registration blanks its slot entry — and it would hide ten healthy
- * groups behind one bad field.
+ * crashed registration blanks its slot entry — and it would hide the other
+ * healthy groups behind one bad field.
  */
 import { Component, type ErrorInfo, type ReactElement, type ReactNode } from 'react'
 import { pathKey } from '../model/draft.js'

@@ -9,6 +9,7 @@ import { createManageTools } from '../src/tools/manage.js'
 import { createReadTools } from '../src/tools/read.js'
 import { createSearchTool } from '../src/tools/search.js'
 import { createSendTools } from '../src/tools/send.js'
+import { createWorkspaceTools } from '../src/tools/workspace.js'
 import type { HostContext } from '../src/shared/types.js'
 import { serviceContext, toolByName as findTool } from './helpers/fixtures.js'
 import { assertSupportedSchema, isPlainObject } from './helpers/schema-guard.js'
@@ -27,6 +28,15 @@ const EXPECTED_TOOL_NAMES = [
   'session_wake',
   'session_wait',
   'session_search',
+  'workspace_list',
+  'workspace_create',
+  'workspace_rename',
+  'workspace_move',
+  'workspace_delete',
+  'workspace_move_session',
+  'workspace_pin_session',
+  'workspace_unpin_session',
+  'workspace_archive_sessions',
 ]
 
 const VARIANTS: readonly (readonly [string, ResolvedSettings])[] = [
@@ -56,6 +66,7 @@ function buildTools(settings: ResolvedSettings): ToolDefinition[] {
     ...createManageTools(ctx, readSettings),
     ...createSendTools(ctx, readSettings),
     createSearchTool(ctx, readSettings),
+    ...createWorkspaceTools(ctx, readSettings),
   ]
 }
 

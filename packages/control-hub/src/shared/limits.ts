@@ -68,3 +68,21 @@ export const SEARCH_MAX_LIMIT = 50
 
 /** Longest single hit snippet rendered by `session_search`. */
 export const SEARCH_SNIPPET_CHARS = 200
+
+/**
+ * How many archived session ids `workspace_archive_sessions` lists explicitly.
+ *
+ * The result still reports the total; only the enumeration is bounded, so a
+ * workspace with hundreds of sessions does not flood the tool result.
+ */
+export const MAX_ARCHIVE_LISTED_SESSIONS = 10
+
+/**
+ * How deep a host error's `cause` chain is followed.
+ *
+ * The workspace controller throws `RemoteError` values directly, but a wrapper
+ * (or a profile-aware client) may nest one behind its own error, so the
+ * diagnostic is looked up through the chain — boundedly, so a self-referential
+ * `cause` cannot loop.
+ */
+export const MAX_HOST_ERROR_CAUSE_DEPTH = 4
