@@ -149,6 +149,8 @@ export interface DeliveryOptions {
   readonly attribution?: boolean
   /** How a running target is woken; idle targets always get a follow-up. */
   readonly whenRunning?: WhenRunningPolicy
+  /** Cancels the wait for the target agent; the host work keeps its owner. */
+  readonly signal?: AbortSignal
 }
 
 /** Result of a delivery attempt; failures are text, never exceptions. */
@@ -167,6 +169,8 @@ export interface DeliveryResult {
 export interface WaitForIdleOptions {
   /** Whether the idle session's latest assistant reply is read; defaults to `true`. */
   readonly readReply?: boolean
+  /** Cancels the wait and its reply read; the host work keeps its owner. */
+  readonly signal?: AbortSignal
 }
 
 /** Result of `waitForIdle`. */

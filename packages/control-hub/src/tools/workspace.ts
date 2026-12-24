@@ -269,6 +269,8 @@ function createWorkspaceListTool(ctx: HostContext, readSettings: SettingsReader)
     description: WORKSPACE_LIST_DESCRIPTION,
     parameters,
     output: textOutput(),
+    host: 'independent',
+    isConcurrencySafe: () => true,
     async execute(_args, exec) {
       return executeWorkspaceList(ctx, readSettings(), exec)
     },
@@ -294,6 +296,7 @@ function createWorkspaceCreateTool(ctx: HostContext, readSettings: SettingsReade
     description: WORKSPACE_CREATE_DESCRIPTION,
     parameters,
     output: textOutput(),
+    host: 'independent',
     async execute(args) {
       return executeWorkspaceCreate(ctx, readSettings(), args)
     },
@@ -315,6 +318,7 @@ function createWorkspaceRenameTool(ctx: HostContext, readSettings: SettingsReade
     description: WORKSPACE_RENAME_DESCRIPTION,
     parameters,
     output: textOutput(),
+    host: 'independent',
     async execute(args, exec) {
       return executeWorkspaceRename(ctx, readSettings(), args, exec)
     },
@@ -332,6 +336,7 @@ function createWorkspaceMoveTool(ctx: HostContext, readSettings: SettingsReader)
     description: WORKSPACE_MOVE_DESCRIPTION,
     parameters,
     output: textOutput(),
+    host: 'independent',
     async execute(args, exec) {
       return executeWorkspaceMove(ctx, readSettings(), args, exec)
     },
@@ -350,6 +355,7 @@ function createWorkspaceDeleteTool(ctx: HostContext, readSettings: SettingsReade
     description: withConfirmHint(WORKSPACE_DELETE_DESCRIPTION, policy.confirm),
     parameters,
     output: textOutput(),
+    host: 'independent',
     async execute(args, exec) {
       return executeWorkspaceDelete(ctx, readSettings(), args, exec)
     },
@@ -379,6 +385,7 @@ function createWorkspaceMoveSessionTool(
     description: WORKSPACE_MOVE_SESSION_DESCRIPTION,
     parameters,
     output: textOutput(),
+    host: 'independent',
     async execute(args, exec) {
       return executeWorkspaceMoveSession(ctx, readSettings(), args, exec)
     },
@@ -392,6 +399,7 @@ function createWorkspacePinSessionTool(ctx: HostContext): ToolDefinition {
     description: WORKSPACE_PIN_SESSION_DESCRIPTION,
     parameters: sessionTargetParameters(),
     output: textOutput(),
+    host: 'independent',
     async execute(args) {
       return executeWorkspacePin(ctx, args, true)
     },
@@ -407,6 +415,7 @@ function createWorkspaceUnpinSessionTool(ctx: HostContext): ToolDefinition {
     description: WORKSPACE_UNPIN_SESSION_DESCRIPTION,
     parameters: sessionTargetParameters(),
     output: textOutput(),
+    host: 'independent',
     async execute(args) {
       return executeWorkspacePin(ctx, args, false)
     },
@@ -430,6 +439,7 @@ function createWorkspaceArchiveSessionsTool(
     description: withConfirmHint(WORKSPACE_ARCHIVE_SESSIONS_DESCRIPTION, policy.confirm),
     parameters,
     output: textOutput(),
+    host: 'independent',
     async execute(args, exec) {
       return executeWorkspaceArchiveSessions(ctx, readSettings(), args, exec)
     },

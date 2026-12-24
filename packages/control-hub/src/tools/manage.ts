@@ -129,6 +129,7 @@ function createSessionUpdateTool(ctx: HostContext, readSettings: SettingsReader)
     description: withConfirmHint(SESSION_UPDATE_DESCRIPTION, policy.confirm),
     parameters,
     output: textOutput(),
+    host: 'independent',
     async execute(args, exec) {
       return executeSessionUpdate(ctx, args, exec, readSettings().tools[ToolName.SessionUpdate])
     },
@@ -210,6 +211,7 @@ function createSessionCloseTool(ctx: HostContext, readSettings: SettingsReader):
     description: withConfirmHint(SESSION_CLOSE_DESCRIPTION, policy.confirm),
     parameters,
     output: textOutput(),
+    host: 'independent',
     async execute(args, exec) {
       return executeSessionClose(ctx, args, exec, readSettings().tools[ToolName.SessionClose])
     },
@@ -229,6 +231,7 @@ function createSessionOpenTool(ctx: HostContext, readSettings: SettingsReader): 
     description: withConfirmHint(SESSION_OPEN_DESCRIPTION, policy.confirm),
     parameters,
     output: textOutput(),
+    host: 'independent',
     async execute(args, exec) {
       return executeSessionOpen(ctx, args, exec, readSettings().tools[ToolName.SessionOpen])
     },

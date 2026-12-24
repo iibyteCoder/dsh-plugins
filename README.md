@@ -4,7 +4,7 @@
 
 ## 项目定位
 
-- 目标宿主：DSH `0.3.0-rc.2`（插件的 `devDependencies` 与宿主版本一一对应，见 [control-hub 文档的「宿主版本对应」](./packages/control-hub/README.md#宿主版本对应)）；运行时要求 Node.js >= 20。
+- 目标宿主：DSH `0.3.0-rc.5`（插件的 `devDependencies` 与宿主版本一一对应，见 [control-hub 文档的「宿主版本对应」](./packages/control-hub/README.md#宿主版本对应)）；运行时要求 Node.js >= 20。
 - 每个插件是一个独立包：独立源码、独立构建、独立测试、独立安装。
 - 插件以 `link:` 方式装进指定 DSH profile，不经过 npm 发布，改完代码重新构建并在 DSH 中重启即可生效。
 

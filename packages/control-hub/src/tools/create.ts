@@ -136,6 +136,7 @@ export function createSessionCreateTool(
     description,
     parameters,
     output: textOutput(),
+    host: 'independent',
     async execute(args, exec) {
       const settings = readSettings()
       return executeSessionCreate(ctx, settings, settings.tools[ToolName.SessionCreate], args, exec)

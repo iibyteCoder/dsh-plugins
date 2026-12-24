@@ -103,10 +103,13 @@ export async function deliver(
   ctx: HostContext,
   options: DeliveryOptions,
 ): Promise<DeliveryResult> {
-  const { sessionId, text, senderId = '', attribution = true } = options
-  const resolution = await resolveAgentFor(ctx, sessionId)
+  const { sessionId, text, senderId = '', attribution = true, signal } = options
+  const resolution = await resolveAgentFor(ctx, sessionId, signal)
   if (resolution.error !== null) return { ok: false, text: resolution.error }
 
+  // `resolveAgent` takes no signal: the caller stopped waiting while the host
+  // may still finish resolving. Never perform the side effect after that.
+  signal?.throwIfAborted()
   try {
     resolution.agent.inject(buildAgentMessage(text, senderId, attribution))
   } catch (error) {
@@ -129,10 +132,20 @@ export async function deliver(
  * agent resolution.
  */
 export async function wake(ctx: HostContext, options: DeliveryOptions): Promise<DeliveryResult> {
-  const { sessionId, text, senderId = '', attribution = true, whenRunning = 'steer' } = options
-  const resolution = await resolveAgentFor(ctx, sessionId)
+  const {
+    sessionId,
+    text,
+    senderId = '',
+    attribution = true,
+    whenRunning = 'steer',
+    signal,
+  } = options
+  const resolution = await resolveAgentFor(ctx, sessionId, signal)
   if (resolution.error !== null) return { ok: false, text: resolution.error }
 
+  // `resolveAgent` takes no signal: the caller stopped waiting while the host
+  // may still finish resolving. Never perform the side effect after that.
+  signal?.throwIfAborted()
   const agent = resolution.agent
   const running = agent.status === RUNNING_AGENT_STATUS
   const steer = running && whenRunning === 'steer'
@@ -169,26 +182,32 @@ export async function waitForIdle(
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
   options: WaitForIdleOptions = {},
 ): Promise<WaitResult> {
+  const { signal } = options
+  signal?.throwIfAborted()
+
   if (readArchivedIds(ctx).includes(sessionId)) {
     return { status: WaitOutcome.Archived, reply: '' }
   }
 
   const agent = readAgent(ctx, sessionId)
   if (agent === undefined || agent === null) {
-    if (!(await sessionExists(ctx, sessionId))) {
-      return { status: WaitOutcome.NotFound, reply: '' }
-    }
-    return { status: WaitOutcome.Cold, reply: '' }
+    const exists = await sessionExists(ctx, sessionId, signal)
+    // The existence probe swallows read failures; a cancelled call must not
+    // turn into the "session not found" answer.
+    signal?.throwIfAborted()
+    return exists
+      ? { status: WaitOutcome.Cold, reply: '' }
+      : { status: WaitOutcome.NotFound, reply: '' }
   }
 
-  const becameIdle = await raceIdle(agent, clampTimeout(timeoutMs))
+  const becameIdle = await raceIdle(agent, clampTimeout(timeoutMs), signal)
   if (!becameIdle) return { status: WaitOutcome.Timeout, reply: '' }
+  signal?.throwIfAborted()
 
   const readReply = options.readReply ?? true
-  return {
-    status: WaitOutcome.Idle,
-    reply: readReply ? await readLastAssistantText(ctx, sessionId) : '',
-  }
+  const reply = readReply ? await readLastAssistantText(ctx, sessionId, signal) : ''
+  signal?.throwIfAborted()
+  return { status: WaitOutcome.Idle, reply }
 }
 
 /**
@@ -201,13 +220,15 @@ export async function waitForIdle(
 export async function readLastAssistantText(
   ctx: HostContext,
   sessionId: string,
+  signal?: AbortSignal,
 ): Promise<string> {
   try {
-    const snapshot = await readSessionSnapshot(ctx, sessionId)
+    const snapshot = await readSessionSnapshot(ctx, sessionId, signal)
     const message = lastAssistantEvent(snapshot.events)
     if (message === undefined) return ''
     return eventMessageText(message)
   } catch {
+    signal?.throwIfAborted()
     return ''
   }
 }
@@ -229,15 +250,19 @@ export function clampTimeout(value: unknown): number {
 async function resolveAgentFor(
   ctx: HostContext,
   sessionId: string,
+  signal: AbortSignal | undefined,
 ): Promise<AgentResolveResult> {
   const controller = requireController(ctx)
+  signal?.throwIfAborted()
 
   let resolution: AgentResolution | undefined
   try {
-    resolution = await controller.resolveAgent(sessionId)
+    resolution = await untilAborted(controller.resolveAgent(sessionId), signal)
   } catch (error) {
+    signal?.throwIfAborted()
     return { error: sendFailure(errorMessage(error)) }
   }
+  signal?.throwIfAborted()
 
   const resolveError = resolution?.error
   if (resolveError !== undefined && resolveError !== null) {
@@ -270,13 +295,21 @@ function readAgent(ctx: HostContext, sessionId: string): TargetAgent | undefined
  * so a stale listing cannot turn a real session into "not found". Only when
  * both reads fail to produce it is the id reported as absent.
  */
-async function sessionExists(ctx: HostContext, sessionId: string): Promise<boolean> {
-  if ((await findSessionItem(readServices(ctx).controller, sessionId)) !== undefined) return true
+async function sessionExists(
+  ctx: HostContext,
+  sessionId: string,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  if ((await findSessionItem(readServices(ctx).controller, sessionId, signal)) !== undefined) {
+    return true
+  }
+  signal?.throwIfAborted()
 
   try {
-    await readSessionSnapshot(ctx, sessionId)
+    await readSessionSnapshot(ctx, sessionId, signal)
     return true
   } catch {
+    signal?.throwIfAborted()
     return false
   }
 }
@@ -289,8 +322,13 @@ async function sessionExists(ctx: HostContext, sessionId: string): Promise<boole
  * a timeout is the least misleading outcome available. An agent without
  * `whenIdle` is considered idle, since there is nothing to wait for.
  */
-async function raceIdle(agent: TargetAgent, timeoutMs: number): Promise<boolean> {
+async function raceIdle(
+  agent: TargetAgent,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<boolean> {
   if (typeof agent.whenIdle !== 'function') return true
+  signal?.throwIfAborted()
 
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<boolean>((resolve) => {
@@ -304,9 +342,34 @@ async function raceIdle(agent: TargetAgent, timeoutMs: number): Promise<boolean>
     )
 
   try {
-    return await Promise.race([idle, timeout])
+    return await untilAborted(Promise.race([idle, timeout]), signal)
   } finally {
     if (timer !== undefined) clearTimeout(timer)
+  }
+}
+
+/**
+ * Await `operation`, or reject with the signal's reason when it aborts.
+ *
+ * The host's `resolveAgent` and `whenIdle` accept no cancellation token, so
+ * the signal can only stop this call from waiting; the shared host work keeps
+ * its owner, exactly like the host's own tools do.
+ */
+async function untilAborted<Value>(
+  operation: Promise<Value>,
+  signal: AbortSignal | undefined,
+): Promise<Value> {
+  if (signal === undefined) return operation
+  signal.throwIfAborted()
+  let onAbort: (() => void) | undefined
+  const aborted = new Promise<never>((_resolve, reject) => {
+    onAbort = () => reject(signal.reason)
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+  try {
+    return await Promise.race([operation, aborted])
+  } finally {
+    if (onAbort !== undefined) signal.removeEventListener('abort', onAbort)
   }
 }
 

@@ -21,7 +21,11 @@ import { readArchivedIds } from '../host/workspace-lookup.js'
 import { ErrorCode, ToolName } from '../shared/enums.js'
 import { controlHubError, controlHubText } from '../shared/errors.js'
 import { callerIdOf } from '../shared/exec.js'
-import { MIN_TIMEOUT_MS } from '../shared/limits.js'
+import {
+  MESSAGING_TOOL_TIMEOUT_MS,
+  MIN_TIMEOUT_MS,
+  WAIT_TOOL_TIMEOUT_MS,
+} from '../shared/limits.js'
 import type {
   AuthorizedTarget,
   AuthorizationResult,
@@ -75,6 +79,8 @@ function createSessionSendTool(ctx: HostContext, readSettings: SettingsReader): 
     description: messageDescription(SESSION_SEND_DESCRIPTION, policy),
     parameters,
     output: textOutput(),
+    host: 'independent',
+    timeoutMs: MESSAGING_TOOL_TIMEOUT_MS,
     async execute(args, exec) {
       return executeSessionSend(ctx, args, exec, readSettings().tools[ToolName.SessionSend])
     },
@@ -90,6 +96,8 @@ function createSessionWakeTool(ctx: HostContext, readSettings: SettingsReader): 
     description: messageDescription(SESSION_WAKE_DESCRIPTION, policy),
     parameters,
     output: textOutput(),
+    host: 'independent',
+    timeoutMs: MESSAGING_TOOL_TIMEOUT_MS,
     async execute(args, exec) {
       return executeSessionWake(ctx, args, exec, readSettings().tools[ToolName.SessionWake])
     },
@@ -190,6 +198,8 @@ function createSessionWaitTool(ctx: HostContext, readSettings: SettingsReader): 
     description: SESSION_WAIT_DESCRIPTION,
     parameters,
     output: textOutput(),
+    host: 'independent',
+    timeoutMs: WAIT_TOOL_TIMEOUT_MS,
     async execute(args, exec) {
       return executeSessionWait(ctx, args, exec, readSettings().tools[ToolName.SessionWait])
     },
@@ -229,6 +239,7 @@ async function executeSessionSend(
     text: message,
     senderId: target.callerId,
     attribution: policy.attribution,
+    ...(exec.signal === undefined ? {} : { signal: exec.signal }),
   })
   return result.text
 }
@@ -253,6 +264,7 @@ async function executeSessionWake(
     senderId: target.callerId,
     attribution: policy.attribution,
     whenRunning: policy.whenRunning,
+    ...(exec.signal === undefined ? {} : { signal: exec.signal }),
   })
   return result.text
 }
@@ -270,7 +282,10 @@ async function executeSessionWait(
   if ('error' in target) return target.error
 
   const timeoutMs = effectiveTimeout(policy, args.timeout_ms)
-  const result = await waitForIdle(ctx, sessionId, timeoutMs, { readReply: policy.reply })
+  const result = await waitForIdle(ctx, sessionId, timeoutMs, {
+    readReply: policy.reply,
+    ...(exec.signal === undefined ? {} : { signal: exec.signal }),
+  })
   // Failures of the wait itself (`WAIT_TIMEOUT`, `SESSION_NOT_FOUND`) are
   // rendered by `renderWait` as coded error text, so a caller never mistakes a
   // missing session for the success state "idle but not loaded".

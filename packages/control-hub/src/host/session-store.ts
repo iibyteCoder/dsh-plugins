@@ -29,12 +29,13 @@ import { sessionIdOf, sessionTitle } from './session-fields.js'
 /** The host listing, normalized to an array. */
 export async function listSessionItems(
   controller: SessionController,
+  signal?: AbortSignal,
 ): Promise<readonly SessionSummary[]> {
   // The host declares a cancellation signal as the second positional argument
-  // of `list`. This read carries no signal of its own, so it passes the slot
-  // explicitly: the current implementation tolerates `undefined`, but that
-  // tolerance is an internal detail and is not guaranteed.
-  const listing: SessionListValue | undefined = await controller.list({}, undefined)
+  // of `list`. Callers without one still pass the slot explicitly: the current
+  // implementation tolerates `undefined`, but that tolerance is an internal
+  // detail and is not guaranteed.
+  const listing: SessionListValue | undefined = await controller.list({}, signal)
   const items = listing?.items
   return Array.isArray(items) ? (items as readonly SessionSummary[]) : []
 }
@@ -43,12 +44,14 @@ export async function listSessionItems(
 export async function findSessionItem(
   controller: SessionController | undefined,
   id: string,
+  signal?: AbortSignal,
 ): Promise<SessionSummary | undefined> {
   if (controller === undefined || typeof controller.list !== 'function') return undefined
   try {
-    const items = await listSessionItems(controller)
+    const items = await listSessionItems(controller, signal)
     return items.find((item) => sessionIdOf(item) === id)
   } catch {
+    signal?.throwIfAborted()
     return undefined
   }
 }

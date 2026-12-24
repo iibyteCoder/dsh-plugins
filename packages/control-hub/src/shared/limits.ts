@@ -57,6 +57,28 @@ export const MIN_TIMEOUT_MS = 1000
 /** Largest accepted wait budget. */
 export const MAX_TIMEOUT_MS = 600000
 
+/**
+ * Cooperative host timeout declared by `session_send` and `session_wake`.
+ *
+ * Both tools wait on the host's `resolveAgent`, which may resume a cold
+ * session before the message is enqueued. The host aborts `exec.signal` at
+ * this budget and maps the call to `TOOL_TIMEOUT` when that wait never ends.
+ */
+export const MESSAGING_TOOL_TIMEOUT_MS = 60000
+
+/**
+ * Time `session_wait` is given beyond its own longest possible wait window.
+ *
+ * The host deadline must never preempt the tool's own `timeout_ms`, so the
+ * budget is anchored to {@link MAX_TIMEOUT_MS} rather than to the live
+ * `timeoutMaxMs` config, and adds this margin for the authorization, session
+ * lookup and reply reads around the wait.
+ */
+export const WAIT_TOOL_TIMEOUT_MARGIN_MS = 30000
+
+/** Cooperative host timeout declared by `session_wait`. */
+export const WAIT_TOOL_TIMEOUT_MS = MAX_TIMEOUT_MS + WAIT_TOOL_TIMEOUT_MARGIN_MS
+
 /** Default number of `session_search` hits. */
 export const SEARCH_DEFAULT_LIMIT = 20
 

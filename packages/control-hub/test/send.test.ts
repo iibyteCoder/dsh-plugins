@@ -145,6 +145,21 @@ function runWait(
   return executeTool(toolByName(ctx, 'session_wait', policy), args, exec)
 }
 
+/** Bound a regression instead of letting a stuck promise hang the whole suite. */
+async function settledWithin<T>(promise: Promise<T>, budgetMs: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error(`did not settle within ${budgetMs} ms`)), budgetMs)
+      }),
+    ])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
+
 function assistantMessage(text: string) {
   return {
     type: 'assistant/message',
@@ -1050,5 +1065,182 @@ describe('session_send / session_wake / session_wait', () => {
     assert.deepEqual(Object.keys(parameters.properties).sort(), ['session_id', 'timeout_ms'])
     assert.equal(parameters.properties.timeout_ms?.type, 'integer')
     assert.equal(parameters.properties.timeout_ms?.default, 120000)
+  })
+
+  // --- cancellation ---------------------------------------------------------
+
+  test('session_send stops waiting on resolveAgent when exec.signal aborts', async () => {
+    let resolveCalls = 0
+    const controller = new AbortController()
+    const ctx = serviceContext({
+      sessionController: {
+        resolveAgent: (): Promise<never> => {
+          resolveCalls += 1
+          return new Promise<never>(() => {})
+        },
+      },
+      workspaceRegistry: { archivedSessionIds: [] },
+      agents: { get: () => undefined },
+    })
+    const abortTimer = setTimeout(
+      () => controller.abort(new Error('cancelled during resolve')),
+      10,
+    )
+
+    try {
+      const text = await settledWithin(
+        executeTool(
+          toolByName(ctx, 'session_send'),
+          { session_id: 'target', message: 'hello' },
+          { agent: { id: callerId }, signal: controller.signal },
+        ),
+        1000,
+      )
+
+      assert.equal(text, 'control-hub: cancelled during resolve')
+      assert.equal(resolveCalls, 1)
+    } finally {
+      clearTimeout(abortTimer)
+    }
+  })
+
+  test('session_wake never calls the agent after its signal aborted around resolution', async () => {
+    const controller = new AbortController()
+    const agentCalls: string[] = []
+    const agent = {
+      status: 'idle',
+      inject: () => agentCalls.push('inject'),
+      followup: () => agentCalls.push('followup'),
+      steer: () => agentCalls.push('steer'),
+    }
+    const ctx = serviceContext({
+      sessionController: {
+        resolveAgent: async () => {
+          controller.abort(new Error('cancelled after resolve'))
+          return { agent }
+        },
+      },
+      workspaceRegistry: { archivedSessionIds: [] },
+      agents: { get: () => undefined },
+    })
+
+    const text = await settledWithin(
+      executeTool(
+        toolByName(ctx, 'session_wake'),
+        { session_id: 'target', message: 'hello' },
+        { agent: { id: callerId }, signal: controller.signal },
+      ),
+      1000,
+    )
+
+    assert.equal(text, 'control-hub: cancelled after resolve')
+    assert.deepEqual(agentCalls, [])
+  })
+
+  test('session_wait stops waiting without reading a reply when exec.signal aborts', async () => {
+    let idleWaits = 0
+    let replyReads = 0
+    const controller = new AbortController()
+    const ctx = serviceContext({
+      sessionController: {},
+      workspaceRegistry: { archivedSessionIds: [] },
+      agents: {
+        get: () => ({
+          whenIdle: () => {
+            idleWaits += 1
+            return new Promise<void>(() => {})
+          },
+        }),
+      },
+      sessions: {
+        get: () => {
+          replyReads += 1
+          return { header: { id: 'target' }, snapshotEvents: () => [] }
+        },
+      },
+    })
+    const abortTimer = setTimeout(
+      () => controller.abort(new Error('stopped while waiting')),
+      20,
+    )
+
+    try {
+      const text = await settledWithin(
+        executeTool(
+          toolByName(ctx, 'session_wait'),
+          { session_id: 'target', timeout_ms: 120000 },
+          { agent: { id: callerId }, signal: controller.signal },
+        ),
+        1000,
+      )
+
+      assert.equal(text, 'control-hub: stopped while waiting')
+      assert.equal(text.includes('WAIT_TIMEOUT'), false)
+      assert.equal(idleWaits, 1)
+      assert.equal(replyReads, 0)
+    } finally {
+      clearTimeout(abortTimer)
+    }
+  })
+
+  test('session_wait checks an already-aborted signal before starting its idle wait', async () => {
+    let idleWaits = 0
+    const controller = new AbortController()
+    controller.abort(new Error('already cancelled'))
+    const ctx = serviceContext({
+      sessionController: {},
+      workspaceRegistry: { archivedSessionIds: [] },
+      agents: {
+        get: () => ({
+          whenIdle: async () => {
+            idleWaits += 1
+          },
+        }),
+      },
+    })
+
+    const text = await runWait({ session_id: 'target' }, ctx, {
+      agent: { id: callerId },
+      signal: controller.signal,
+    })
+
+    assert.equal(text, 'control-hub: already cancelled')
+    assert.equal(idleWaits, 0)
+  })
+
+  test('session_wait forwards exec.signal to the session-query reply read', async () => {
+    const controller = new AbortController()
+    let observed: AbortSignal | undefined
+    const ctx = serviceContext({
+      sessionController: {},
+      workspaceRegistry: { archivedSessionIds: [] },
+      agents: { get: () => ({ whenIdle: async () => {} }) },
+      sessions: { get: () => undefined },
+      sessionQuery: {
+        observeSession: (_sessionId: string, options?: { signal?: AbortSignal }) => {
+          observed = options?.signal
+          return new Promise<never>((_resolve, reject) => {
+            options?.signal?.addEventListener(
+              'abort',
+              () => reject(options.signal?.reason),
+              { once: true },
+            )
+            controller.abort(new Error('cancelled while reading the reply'))
+          })
+        },
+      },
+    })
+
+    const text = await settledWithin(
+      executeTool(
+        toolByName(ctx, 'session_wait'),
+        { session_id: 'target' },
+        { agent: { id: callerId }, signal: controller.signal },
+      ),
+      1000,
+    )
+
+    assert.equal(observed, controller.signal)
+    assert.equal(text, 'control-hub: cancelled while reading the reply')
   })
 })

@@ -72,6 +72,8 @@ export function createSearchTool(ctx: HostContext, readSettings: SettingsReader)
     description: scoped === '' ? SESSION_SEARCH_DESCRIPTION : `${SESSION_SEARCH_DESCRIPTION} ${scoped}`,
     parameters,
     output: textOutput(),
+    host: 'independent',
+    isConcurrencySafe: () => true,
     async execute(args, exec) {
       const settings = readSettings()
       return executeSessionSearch(ctx, settings, settings.tools[ToolName.SessionSearch], args, exec)

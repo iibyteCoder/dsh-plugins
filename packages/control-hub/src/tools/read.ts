@@ -171,6 +171,8 @@ function createSessionListTool(ctx: HostContext, readSettings: SettingsReader): 
     description: SESSION_LIST_DESCRIPTION,
     parameters,
     output: textOutput(),
+    host: 'independent',
+    isConcurrencySafe: () => true,
     async execute(args, exec) {
       const settings = readSettings()
       return executeSessionList(ctx, settings, settings.tools[ToolName.SessionList], args, exec)
@@ -206,6 +208,8 @@ function createSessionGetTool(ctx: HostContext, readSettings: SettingsReader): T
     description: SESSION_GET_DESCRIPTION,
     parameters,
     output: textOutput(),
+    host: 'independent',
+    isConcurrencySafe: () => true,
     async execute(args, exec) {
       const settings = readSettings()
       return executeSessionGet(ctx, settings, settings.tools[ToolName.SessionGet], args, exec)
