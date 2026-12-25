@@ -23,6 +23,8 @@ dsh-plugins/
 │       ├── cordis.patch.yml     # 向 profile 插入 tool-control-hub 的挂载补丁
 │       ├── tsconfig.json        # 类型检查配置（noEmit，覆盖 src + test）
 │       ├── tsconfig.build.json  # 构建配置：src/ → lib/
+│       ├── icon.png             # 插件图标（奶蛙；来源与许可见 THIRD-PARTY-NOTICES.md）
+│       ├── THIRD-PARTY-NOTICES.md
 │       ├── package.json
 │       └── README.md            # 插件详细文档
 ├── scripts/

@@ -450,6 +450,12 @@ dsh plugin --profile <name> add link:D:\myprojects\code\dsh-plugins\packages\con
 | （无直接对应） | `session_search` / `session_close` / `session_open` / `session_update` | 内容搜索、归档管理、标题、模型、权限预设与工作区分组调整。 |
 | （无直接对应） | `workspace_list` … `workspace_archive_sessions` | 工作区登记、改名、排序、删除登记、会话排序/置顶与按工作区批量归档。 |
 
+## 图标
+
+插件图标是 [naiwa.meme 的 s042 贴纸](https://naiwa.meme/en/sticker/s042/)（奶蛙，作者 Ti / TarelX/Milk-Frog，MIT）的裁剪缩放版。来源、修改说明与许可全文见 [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md)。
+
+奶蛙是网友基于「奶龙」的二次创作形象；画师的 MIT 许可不覆盖原角色著作权。本项目为个人非商业插件，商业使用前请另行确认授权。
+
 ## 许可证
 
 [MIT](../../LICENSE)
