@@ -1,6 +1,6 @@
-# 图标素材与许可
+# 图标与简介素材许可
 
-`icon.png` 由 [naiwa.meme 的 s042 贴纸「Naiwa confident, hands on hips」](https://naiwa.meme/en/sticker/s042/) 裁剪、缩放而来：去掉透明画布留白，将角色居中缩为 256×256 PNG；未改动角色造型与配色。
+`icon.png` 与 `docs/naiwa-banner.png` 使用 [naiwa.meme 的 s042 贴纸「Naiwa confident, hands on hips」](https://naiwa.meme/en/sticker/s042/)：`icon.png` 去掉透明画布留白，将角色居中缩为 256×256 PNG；`docs/naiwa-banner.png` 用同一贴纸排版为 1200×360 的插件简介横幅。未改动角色造型与配色。
 
 - 作者：Ti（[TarelX/Milk-Frog](https://github.com/TarelX/Milk-Frog)）
 - 许可：MIT（来源页标注；2026-12-25 访问）

@@ -68,6 +68,7 @@ import {
 import { ConfigBoundary, ConfigGroup } from './ConfigGroup.js'
 import { ToolRail } from './ToolRail.tsx'
 import { CONFIG_CLASS, CONFIG_STYLESHEET } from './styles.js'
+import naiwaImage from '../../../icon.png'
 import {
   CONFIG_COPY,
   ConfigFrame,
@@ -130,6 +131,29 @@ function useStylesheet(): void {
     }
     if (element.textContent !== CONFIG_STYLESHEET) element.textContent = CONFIG_STYLESHEET
   }, [])
+}
+
+/**
+ * Render the mascot and the section heading shared by every frame.
+ * @returns the identity row at the top of the hero.
+ */
+function HeroIdentity(): ReactElement {
+  return (
+    <div className={CONFIG_CLASS.heroIdentity}>
+      <img
+        className={CONFIG_CLASS.heroMascot}
+        src={naiwaImage}
+        alt={CONFIG_COPY.mascotAlt}
+        width={64}
+        height={64}
+        draggable={false}
+      />
+      <div>
+        <div className={CONFIG_CLASS.eyebrow}>{CONFIG_COPY.eyebrow}</div>
+        <h3 className={CONFIG_CLASS.title}>{CONFIG_COPY.title}</h3>
+      </div>
+    </div>
+  )
 }
 
 /**
@@ -273,8 +297,7 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
         ? (
           <header className={CONFIG_CLASS.hero}>
             <div className={CONFIG_CLASS.heroMain}>
-              <div className={CONFIG_CLASS.eyebrow}>{CONFIG_COPY.eyebrow}</div>
-              <h3 className={CONFIG_CLASS.title}>{CONFIG_COPY.title}</h3>
+              <HeroIdentity />
               <p className={CONFIG_CLASS.message} role="status">{CONFIG_COPY.loading}</p>
             </div>
           </header>
@@ -285,8 +308,7 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
         ? (
           <header className={CONFIG_CLASS.hero}>
             <div className={CONFIG_CLASS.heroMain}>
-              <div className={CONFIG_CLASS.eyebrow}>{CONFIG_COPY.eyebrow}</div>
-              <h3 className={CONFIG_CLASS.title}>{CONFIG_COPY.title}</h3>
+              <HeroIdentity />
               <p className={CONFIG_CLASS.message} role="status">
                 {snapshot.error === undefined
                   ? CONFIG_COPY.unavailable
@@ -313,8 +335,7 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
           <>
             <header className={CONFIG_CLASS.hero}>
               <div className={CONFIG_CLASS.heroMain}>
-                <div className={CONFIG_CLASS.eyebrow}>{CONFIG_COPY.eyebrow}</div>
-                <h3 className={CONFIG_CLASS.title}>{CONFIG_COPY.title}</h3>
+                <HeroIdentity />
                 <p className={CONFIG_CLASS.subtitle}>{CONFIG_COPY.subtitle}</p>
                 <div className={CONFIG_CLASS.stats}>
                   <span className={`${CONFIG_CLASS.stat} ${CONFIG_CLASS.statAccent}`}>
@@ -334,6 +355,10 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
                     <span>{CONFIG_COPY.statFields}</span>
                   </span>
                 </div>
+                <p className={CONFIG_CLASS.mascotLine}>
+                  <span className={CONFIG_CLASS.mascotName}>{CONFIG_COPY.mascotName}</span>
+                  <span>{CONFIG_COPY.mascotLine}</span>
+                </p>
               </div>
               <div className={CONFIG_CLASS.heroActions}>
                 <div className={CONFIG_CLASS.actions}>

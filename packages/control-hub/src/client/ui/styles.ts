@@ -52,6 +52,10 @@ export const CONFIG_CLASS = {
   hero: 'control-hub-config__hero',
   /** The hero's text column. */
   heroMain: 'control-hub-config__hero-main',
+  /** The mascot + eyebrow/title row at the top of the hero. */
+  heroIdentity: 'control-hub-config__hero-identity',
+  /** The Naiwa mascot beside the section title. */
+  heroMascot: 'control-hub-config__hero-mascot',
   /** Small uppercase line above the title. */
   eyebrow: 'control-hub-config__eyebrow',
   /** Section title. */
@@ -60,6 +64,10 @@ export const CONFIG_CLASS = {
   subtitle: 'control-hub-config__subtitle',
   /** The stat chip row under the subtitle. */
   stats: 'control-hub-config__stats',
+  /** The Naiwa note under the stat chips. */
+  mascotLine: 'control-hub-config__mascot-line',
+  /** The small "奶蛙在岗" pill at the start of the Naiwa note. */
+  mascotName: 'control-hub-config__mascot-name',
   /** One stat chip: a bold number and its label. */
   stat: 'control-hub-config__stat',
   /** The accent-tinted stat chip (the tool count and a dirty unsaved count). */
@@ -239,6 +247,27 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   position: relative;
   min-width: 0;
 }
+.${CONFIG_CLASS.heroIdentity} {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.${CONFIG_CLASS.heroMascot} {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+  border-radius: 18px;
+  background: radial-gradient(circle at 50% 55%, color-mix(in srgb, #ffd84a 32%, transparent), transparent 72%);
+  filter: drop-shadow(0 6px 10px rgba(214, 155, 0, 0.18));
+  user-select: none;
+  pointer-events: none;
+}
+body[data-ds-dark-theme] .${CONFIG_CLASS.heroMascot} {
+  background: radial-gradient(circle at 50% 55%, rgba(255, 210, 70, 0.14), transparent 72%);
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.25));
+}
 .${CONFIG_CLASS.eyebrow} {
   font-size: 11px;
   font-weight: 700;
@@ -292,6 +321,34 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
 .${CONFIG_CLASS.statAccent} b,
 .${CONFIG_CLASS.statAccent} span {
   color: var(--control-hub-accent);
+}
+.${CONFIG_CLASS.mascotLine} {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-secondary, #4b5158);
+}
+.${CONFIG_CLASS.mascotName} {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, #e1b63a 50%, transparent);
+  background: color-mix(in srgb, #ffd84a 26%, transparent);
+  color: #7a5b00;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+body[data-ds-dark-theme] .${CONFIG_CLASS.mascotName} {
+  color: #ffe07a;
+  background: rgba(255, 210, 70, 0.12);
+  border-color: rgba(255, 210, 70, 0.3);
 }
 .${CONFIG_CLASS.heroActions} {
   position: relative;

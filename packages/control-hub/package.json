@@ -1,7 +1,7 @@
 {
   "name": "dsh-control-hub",
   "version": "0.2.0",
-  "description": "Cross-session and workspace tools for DeepSeek Harness",
+  "description": "Naiwa is on duty: cross-session and workspace tools for DeepSeek Harness",
   "icon": "./icon.png",
   "license": "MIT",
   "type": "module",
@@ -15,6 +15,7 @@
     "./client": {
       "default": "./lib/client.js"
     },
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "files": [
@@ -22,6 +23,8 @@
     "cordis.patch.yml",
     "README.md",
     "icon.png",
+    "locale",
+    "docs",
     "THIRD-PARTY-NOTICES.md"
   ],
   "dsh": {

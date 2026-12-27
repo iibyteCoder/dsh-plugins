@@ -135,6 +135,8 @@ await build({
   target: TARGET,
   jsx: 'automatic',
   external: [...ALLOWED_REQUIRES],
+  // The config page reuses the package icon as a data URL, so the Host needs no extra asset route.
+  loader: { '.png': 'dataurl' },
   banner: { js: banner },
   footer: { js: footer },
   charset: 'utf8',
