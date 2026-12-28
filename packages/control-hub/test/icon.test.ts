@@ -11,6 +11,13 @@ interface PackageManifest {
   readonly files?: readonly string[]
 }
 
+interface LocaleFile {
+  readonly meta?: {
+    readonly title?: unknown
+    readonly description?: unknown
+  }
+}
+
 const manifest = JSON.parse(
   readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8'),
 ) as PackageManifest
@@ -48,7 +55,17 @@ describe('plugin icon', () => {
   test('keeps the original plugin name and neutral description', () => {
     assert.equal(manifest.name, 'dsh-control-hub')
     assert.equal(manifest.description, 'Cross-session and workspace tools for DeepSeek Harness')
-    assert.equal(manifest.exports?.['./locale/*.json'], undefined)
+    assert.equal(manifest.exports?.['./locale/*.json'], './locale/*.json')
+    assert.ok(manifest.files?.includes('locale'))
+
+    for (const language of ['en', 'zh']) {
+      const locale = JSON.parse(
+        readFileSync(fileURLToPath(new URL(`../locale/${language}.json`, import.meta.url)), 'utf8'),
+      ) as LocaleFile
+      assert.equal(locale.meta?.title, undefined)
+      assert.equal(typeof locale.meta?.description, 'string')
+      assert.equal(String(locale.meta?.description).includes('奶蛙'), false)
+    }
   })
 
   test('ships the Naiwa banner the README shows', () => {

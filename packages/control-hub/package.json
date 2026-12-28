@@ -16,6 +16,7 @@
       "default": "./lib/client.js"
     },
     "./icon": "./icon.png",
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "files": [
@@ -23,6 +24,7 @@
     "cordis.patch.yml",
     "README.md",
     "icon.png",
+    "locale",
     "docs",
     "THIRD-PARTY-NOTICES.md"
   ],
