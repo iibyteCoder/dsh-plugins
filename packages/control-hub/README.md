@@ -454,12 +454,14 @@ dsh plugin --profile <name> add link:D:\myprojects\code\dsh-plugins\packages\con
 
 ## 图标与奶蛙素材
 
-- 插件图标：[s044「Naiwa standing with arms crossed」](https://naiwa.meme/en/sticker/s044/)（linalg / lin-alg/NaiLoong，MIT）。
+- 插件图标：[s050「Naiwa curious head tilt」](https://naiwa.meme/en/sticker/s050/) 的头部特写（WencueCryforme / NaiWa-Universe，MIT）。
 - 配置页海报：[s031「Naiwa belly laugh, head thrown back」](https://naiwa.meme/en/sticker/s031/)（WencueCryforme / NaiWa-Universe，MIT）。
 - 配置页状态伙伴：[s038「Naiwa drinking bubble tea」](https://naiwa.meme/en/sticker/s038/)、[s054「Naiwa lost in thought, chin in hand」](https://naiwa.meme/en/sticker/s054/)、[s063「Naiwa standing at attention」](https://naiwa.meme/en/sticker/s063/)（均为 WencueCryforme / NaiWa-Universe，MIT）；未保存、保存成功等状态还会分别复用 s050 与 s031 的姿势。
 - 简介横幅：[s050「Naiwa curious head tilt」](https://naiwa.meme/en/sticker/s050/)（WencueCryforme / NaiWa-Universe，MIT）。
 
-配置页的伙伴会随状态切换姿势和轻量动效：空闲时饮茶，有未保存修改时好奇探头并显示 `!`，保存中托腮思考，保存成功时捧腹笑并冒星，只读时立正；加载与不可用状态的顶部海报也会切换姿势。伙伴仅作装饰，不进入界面文案和无障碍树，系统开启“减少动态效果”时关闭动画。
+配置页的插画统一取自 WencueCryforme / NaiWa-Universe 的原版经典风格素材（均为 MIT）：不再混用 Ti 等其它二创画风的贴纸。伙伴会随状态切换姿势和轻量动效：空闲时饮茶，有未保存修改时好奇探头并显示 `!`，保存中托腮思考，保存成功时捧腹笑并冒星，只读时立正；加载与不可用状态的顶部海报也会切换姿势。
+
+除了完整角色，界面还把奶蛙的标志性元素拆成装饰纹样：背景黄色浮球上露出一对绿色大眼，控制台卡片顶边探出只画了头顶、眼睛和扒边手指的奶蛙，统计胶囊、选中工具、面板图标与伙伴底座则使用腹部奶白、蛋黄与肚脐弧线。眼睛会在状态变化时转动或眯成笑眼，所有装饰仅通过样式呈现，不进入界面文案和无障碍树；系统开启“减少动态效果”时关闭动画。
 
 来源、修改说明与许可全文见 [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md)。
 

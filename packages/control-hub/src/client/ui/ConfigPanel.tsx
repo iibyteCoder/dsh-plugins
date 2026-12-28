@@ -68,6 +68,8 @@ import {
 import { ConfigBoundary, ConfigGroup } from './ConfigGroup.js'
 import { ToolRail } from './ToolRail.tsx'
 import { CONFIG_CLASS, CONFIG_STYLESHEET } from './styles.js'
+import { NaiwaEyes } from './NaiwaEyes.tsx'
+import { NaiwaPeek } from './NaiwaPeek.tsx'
 import naiwaCurious from '../../../assets/naiwa/curious.webp'
 import naiwaLaugh from '../../../assets/naiwa/laugh.webp'
 import naiwaStanding from '../../../assets/naiwa/standing.webp'
@@ -164,6 +166,9 @@ function HeroPoster({ pose }: HeroPosterProps): ReactElement {
   return (
     <div className={CONFIG_CLASS.heroPoster} data-pose={pose} aria-hidden="true">
       <span className={CONFIG_CLASS.heroPosterDisc} />
+      {pose === 'laugh'
+        ? <span className={CONFIG_CLASS.heroPosterFace}><NaiwaEyes /></span>
+        : null}
       {pose === 'curious' ? <span className={CONFIG_CLASS.heroPosterBubble} /> : null}
       <img
         key={pose}
@@ -419,25 +424,28 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
               {selected === undefined
                 ? <p className={CONFIG_CLASS.message} role="status">{CONFIG_COPY.empty}</p>
                 : (
-                  <div className={CONFIG_CLASS.console}>
-                    <ToolRail
-                      groups={groups}
-                      selectedId={selected.id}
-                      draft={draft}
-                      disabled={busy}
-                      onSelect={setSelectedId}
-                      onEnabledChange={editField}
-                      onSetAllEnabled={setAllEnabled}
-                    />
-                    <ConfigGroup
-                      key={selected.id}
-                      group={selected}
-                      draft={draft}
-                      disabled={busy}
-                      onFieldChange={editField}
-                      onReset={() => { resetGroup(selected) }}
-                      companion={companion}
-                    />
+                  <div className={CONFIG_CLASS.consoleFrame} data-mood={companion}>
+                    <NaiwaPeek />
+                    <div className={CONFIG_CLASS.console}>
+                      <ToolRail
+                        groups={groups}
+                        selectedId={selected.id}
+                        draft={draft}
+                        disabled={busy}
+                        onSelect={setSelectedId}
+                        onEnabledChange={editField}
+                        onSetAllEnabled={setAllEnabled}
+                      />
+                      <ConfigGroup
+                        key={selected.id}
+                        group={selected}
+                        draft={draft}
+                        disabled={busy}
+                        onFieldChange={editField}
+                        onReset={() => { resetGroup(selected) }}
+                        companion={companion}
+                      />
+                    </div>
                   </div>
                 )}
             </ConfigBoundary>

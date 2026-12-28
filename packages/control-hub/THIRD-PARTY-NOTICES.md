@@ -2,11 +2,11 @@
 
 ## 插件图标
 
-`icon.png` 来自 [naiwa.meme 的 s044「Naiwa standing with arms crossed」](https://naiwa.meme/en/sticker/s044/)：裁去透明留白，缩为 256×256 PNG。
+`icon.png` 来自 [naiwa.meme 的 s050「Naiwa curious head tilt」](https://naiwa.meme/en/sticker/s050/)：取头部与手部特写，去掉白底，缩小并居中为 256×256 PNG。它与配置页 / 横幅共用同一张原版素材，保证插件图标与界面内奶蛙是同一画风。
 
-- 作者：linalg（[lin-alg/NaiLoong](https://github.com/lin-alg/NaiLoong)）
-- 许可：MIT，Copyright (c) 2026 linalg
-- 原始文件：<https://cdn.naiwa.meme/stickers/s044.png>
+- 作者（naiwa.meme 署名）：WencueCryforme（NaiWa-Universe）
+- 许可：MIT；[NaiWa-Universe 的 LICENSE](https://github.com/WencueCryforme/NaiWa-Universe/blob/main/LICENSE) 署名为 Copyright (c) 2026 JularDepick
+- 原始文件：<https://cdn.naiwa.meme/stickers/s050.jpg>
 
 ## 配置页海报
 
@@ -47,8 +47,6 @@
 奶蛙是网友基于「奶龙」的二次创作形象。画师的 MIT 许可只覆盖其本人创作的部分，不覆盖「奶龙」角色本身的著作权。本项目为个人非商业插件；商业使用或商业分发前请自行确认授权。
 
 ## MIT License
-
-Copyright (c) 2026 linalg
 
 Copyright (c) 2026 JularDepick
 

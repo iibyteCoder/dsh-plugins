@@ -49,10 +49,10 @@ describe('plugin icon', () => {
       fileURLToPath(new URL('../THIRD-PARTY-NOTICES.md', import.meta.url)),
       'utf8',
     )
-    assert.match(notice, /Copyright \(c\) 2026 linalg/)
     assert.match(notice, /Copyright \(c\) 2026 JularDepick/)
     assert.match(notice, /MIT License/)
     assert.match(notice, /naiwa-origin\.png/)
+    assert.equal(/s044|linalg|TarelX/.test(notice), false, 'artwork comes from one classic-style source set')
   })
 
   test('keeps the original plugin name and neutral description', () => {
