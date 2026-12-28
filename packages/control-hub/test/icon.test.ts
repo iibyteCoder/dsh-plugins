@@ -23,6 +23,7 @@ const manifest = JSON.parse(
 ) as PackageManifest
 const iconPath = fileURLToPath(new URL('../icon.png', import.meta.url))
 const bannerPath = fileURLToPath(new URL('../docs/naiwa-banner.png', import.meta.url))
+const originPath = fileURLToPath(new URL('../docs/naiwa-origin.png', import.meta.url))
 
 describe('plugin icon', () => {
   test('declares the package-root icon and ships it with its license notice', () => {
@@ -48,8 +49,10 @@ describe('plugin icon', () => {
       fileURLToPath(new URL('../THIRD-PARTY-NOTICES.md', import.meta.url)),
       'utf8',
     )
-    assert.match(notice, /Copyright \(c\) 2026 Ti/)
+    assert.match(notice, /Copyright \(c\) 2026 linalg/)
+    assert.match(notice, /Copyright \(c\) 2026 JularDepick/)
     assert.match(notice, /MIT License/)
+    assert.match(notice, /naiwa-origin\.png/)
   })
 
   test('keeps the original plugin name and neutral description', () => {
@@ -84,5 +87,21 @@ describe('plugin icon', () => {
       'utf8',
     )
     assert.match(readme, /!\[[^\]]*\]\(docs\/naiwa-banner\.png\)/)
+    assert.match(readme, /!\[[^\]]*\]\(docs\/naiwa-origin\.png\)/)
+  })
+
+  test('ships the classic pose artwork and the original screenshot', () => {
+    assert.ok(manifest.files?.includes('assets'))
+    for (const asset of ['laugh.webp', 'curious.webp']) {
+      const path = fileURLToPath(new URL(`../assets/naiwa/${asset}`, import.meta.url))
+      const stat = statSync(path)
+      assert.ok(stat.isFile())
+      assert.ok(stat.size > 0)
+      assert.equal(readFileSync(path).subarray(0, 4).toString('ascii'), 'RIFF')
+    }
+    const origin = statSync(originPath)
+    assert.ok(origin.isFile())
+    assert.ok(origin.size > 0)
+    assert.equal(readFileSync(originPath).subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
   })
 })

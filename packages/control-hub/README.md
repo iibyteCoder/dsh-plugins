@@ -1,6 +1,6 @@
 # dsh-control-hub
 
-![dsh-control-hub 简介横幅](docs/naiwa-banner.png)
+![dsh-control-hub 简介横幅：2024 年最初的奶蛙与托腮的奶蛙](docs/naiwa-banner.png)
 
 DeepSeek Harness（DSH）的跨会话与工作区工具插件：查看、创建、管理会话，在会话之间**投递消息、请求处理、等待空闲、搜索内容**，并管理侧栏中的**工作区**（登记、改名、排序、删除登记、会话置顶与批量归档）。
 
@@ -452,9 +452,17 @@ dsh plugin --profile <name> add link:D:\myprojects\code\dsh-plugins\packages\con
 | （无直接对应） | `session_search` / `session_close` / `session_open` / `session_update` | 内容搜索、归档管理、标题、模型、权限预设与工作区分组调整。 |
 | （无直接对应） | `workspace_list` … `workspace_archive_sessions` | 工作区登记、改名、排序、删除登记、会话排序/置顶与按工作区批量归档。 |
 
-## 图标
+## 图标与奶蛙素材
 
-插件图标是 [naiwa.meme 的 s042 贴纸](https://naiwa.meme/en/sticker/s042/)（奶蛙，作者 Ti / TarelX/Milk-Frog，MIT）的裁剪缩放版。来源、修改说明与许可全文见 [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md)。
+- 插件图标：[s044「Naiwa standing with arms crossed」](https://naiwa.meme/en/sticker/s044/)（linalg / lin-alg/NaiLoong，MIT）。
+- 配置页海报：[s031「Naiwa belly laugh, head thrown back」](https://naiwa.meme/en/sticker/s031/)（WencueCryforme / NaiWa-Universe，MIT）。
+- 简介横幅：[s050「Naiwa curious head tilt」](https://naiwa.meme/en/sticker/s050/)（WencueCryforme / NaiWa-Universe，MIT）。
+
+来源、修改说明与许可全文见 [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md)。
+
+![2024 年最初的奶蛙截图](docs/naiwa-origin.png)
+
+上面是 2024-10-02 星野智能体使用的最初奶蛙截图（[失传媒体存档](https://web.archive.org/web/20261206190835/https://lostmedia.wikidot.com/deleted:naiwa)）；该图没有开放许可，仅作非商业出处展示。
 
 奶蛙是网友基于「奶龙」的二次创作形象；画师的 MIT 许可不覆盖原角色著作权。本项目为个人非商业插件，商业使用前请另行确认授权。
 

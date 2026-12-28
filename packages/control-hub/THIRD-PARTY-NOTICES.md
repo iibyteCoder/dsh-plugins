@@ -1,16 +1,46 @@
-# 图标与简介素材许可
+# 图标与奶蛙素材许可
 
-`icon.png` 与 `docs/naiwa-banner.png` 使用 [naiwa.meme 的 s042 贴纸「Naiwa confident, hands on hips」](https://naiwa.meme/en/sticker/s042/)：`icon.png` 去掉透明画布留白，将角色居中缩为 256×256 PNG；`docs/naiwa-banner.png` 用同一贴纸排版为 1200×360 的插件简介横幅。未改动角色造型与配色。
+## 插件图标
 
-- 作者：Ti（[TarelX/Milk-Frog](https://github.com/TarelX/Milk-Frog)）
-- 许可：MIT（来源页标注；2026-12-25 访问）
-- 原始文件：<https://cdn.naiwa.meme/stickers/s042.png>
+`icon.png` 来自 [naiwa.meme 的 s044「Naiwa standing with arms crossed」](https://naiwa.meme/en/sticker/s044/)：裁去透明留白，缩为 256×256 PNG。
 
-> 奶蛙是网友基于「奶龙」的二次创作形象。画师的 MIT 许可只覆盖画师本人创作的部分，不覆盖「奶龙」角色本身的著作权。本项目是个人非商业插件；商业使用或商业分发前请自行确认授权。
+- 作者：linalg（[lin-alg/NaiLoong](https://github.com/lin-alg/NaiLoong)）
+- 许可：MIT，Copyright (c) 2026 linalg
+- 原始文件：<https://cdn.naiwa.meme/stickers/s044.png>
+
+## 配置页海报
+
+`assets/naiwa/laugh.webp` 来自 [naiwa.meme 的 s031「Naiwa belly laugh, head thrown back」](https://naiwa.meme/en/sticker/s031/)：去掉白底与地面阴影，裁取仰头捧腹的上半身构图，缩为 283×420 WebP。
+
+- 作者（naiwa.meme 署名）：WencueCryforme（NaiWa-Universe）
+- 许可：MIT；[NaiWa-Universe 的 LICENSE](https://github.com/WencueCryforme/NaiWa-Universe/blob/main/LICENSE) 署名为 Copyright (c) 2026 JularDepick
+- 原始文件：<https://cdn.naiwa.meme/stickers/s031.jpg>
+
+## 简介横幅
+
+`assets/naiwa/curious.webp` 来自 [naiwa.meme 的 s050「Naiwa curious head tilt」](https://naiwa.meme/en/sticker/s050/)：去掉白底，裁切缩放为 560×537 WebP。
+
+- 作者（naiwa.meme 署名）：WencueCryforme（NaiWa-Universe）
+- 许可：MIT；[NaiWa-Universe 的 LICENSE](https://github.com/WencueCryforme/NaiWa-Universe/blob/main/LICENSE) 署名为 Copyright (c) 2026 JularDepick
+- 原始文件：<https://cdn.naiwa.meme/stickers/s050.jpg>
+
+`docs/naiwa-banner.png` 是 1200×360 的插件简介横幅，使用 `curious.webp` 与 `docs/naiwa-origin.png` 排版。
+
+## 2024 年最初的奶蛙截图
+
+`docs/naiwa-origin.png` 是 2024-10-02 星野用户「纲手[百豪]」创建的奶龙智能体（ID `zNCvQDKfXy`）所使用的头像截图，是目前可追溯的最初奶蛙形象。来源：[失传媒体中文维基的存档](https://web.archive.org/web/20261206190835/https://lostmedia.wikidot.com/deleted:naiwa)，[原始文件](https://lostmedia.wdfiles.com/local--files/deleted:naiwa/%E5%A5%B6%E8%9B%99)。
+
+该截图没有明确的开放许可，仅作为非商业的出处展示，不适用本项目 MIT 许可；版权归原权利人，如权利人要求会移除。
+
+## 角色权属提醒
+
+奶蛙是网友基于「奶龙」的二次创作形象。画师的 MIT 许可只覆盖其本人创作的部分，不覆盖「奶龙」角色本身的著作权。本项目为个人非商业插件；商业使用或商业分发前请自行确认授权。
 
 ## MIT License
 
-Copyright (c) 2026 Ti
+Copyright (c) 2026 linalg
+
+Copyright (c) 2026 JularDepick
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

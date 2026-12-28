@@ -24,6 +24,7 @@ dsh-plugins/
 │       ├── tsconfig.json        # 类型检查配置（noEmit，覆盖 src + test）
 │       ├── tsconfig.build.json  # 构建配置：src/ → lib/
 │       ├── icon.png             # 插件图标（奶蛙；来源与许可见 THIRD-PARTY-NOTICES.md）
+│       ├── assets/naiwa/        # 配置页 / 简介横幅使用的奶蛙姿势素材
 │       ├── docs/                # 插件简介横幅（naiwa-banner.png）
 │       ├── locale/              # 插件管理器的说明文案（en / zh）
 │       ├── THIRD-PARTY-NOTICES.md

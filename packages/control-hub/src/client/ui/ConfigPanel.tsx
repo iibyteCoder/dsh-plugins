@@ -68,7 +68,7 @@ import {
 import { ConfigBoundary, ConfigGroup } from './ConfigGroup.js'
 import { ToolRail } from './ToolRail.tsx'
 import { CONFIG_CLASS, CONFIG_STYLESHEET } from './styles.js'
-import naiwaImage from '../../../icon.png'
+import naiwaLaugh from '../../../assets/naiwa/laugh.webp'
 import {
   CONFIG_COPY,
   ConfigFrame,
@@ -144,7 +144,7 @@ function HeroPoster(): ReactElement {
       <span className={CONFIG_CLASS.heroPosterDisc} />
       <img
         className={CONFIG_CLASS.heroPosterArt}
-        src={naiwaImage}
+        src={naiwaLaugh}
         alt=""
         draggable={false}
       />

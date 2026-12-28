@@ -24,6 +24,7 @@
     "cordis.patch.yml",
     "README.md",
     "icon.png",
+    "assets",
     "locale",
     "docs",
     "THIRD-PARTY-NOTICES.md"
