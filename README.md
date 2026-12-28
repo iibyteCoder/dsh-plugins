@@ -1,12 +1,12 @@
 # dsh-plugins
 
-个人 [DeepSeek Harness](https://github.com/deepseek-ai)（DSH）插件集合，使用 pnpm workspace 管理。仓库不发布 npm 包，仅作为源码与开发工作区。
+个人 [DeepSeek Harness](https://github.com/deepseek-ai)（DSH）插件集合，使用 pnpm workspace 管理。`control-hub` 以 [`dsh-control-hub`](https://www.npmjs.com/package/dsh-control-hub) 发布到 npm，本仓库同时保留源码与本地开发工作区。
 
 ## 项目定位
 
 - 目标宿主：DSH `0.3.0-rc.5`（插件的 `devDependencies` 与宿主版本一一对应，见 [control-hub 文档的「宿主版本对应」](./packages/control-hub/README.md#宿主版本对应)）；运行时要求 Node.js >= 20。
 - 每个插件是一个独立包：独立源码、独立构建、独立测试、独立安装。
-- 插件以 `link:` 方式装进指定 DSH profile，不经过 npm 发布，改完代码重新构建并在 DSH 中重启即可生效。
+- 插件可从 npm / 插件市场安装，也可以 `link:` 方式装进指定 DSH profile 进行本地开发；源码改动后重新构建并在 DSH 中重启即可生效。
 
 ## 目录结构
 
@@ -88,7 +88,9 @@ pnpm check:contracts --asar <path>  # 非默认安装路径；也可以设 DSH_A
 
 **为什么需要它**：手写契约 + 假 ctx 测试是一个自证循环。S31 的人工核查就发现 5 处不一致，其中 `modelSelection` 投影的线上字段是 `next`，契约却按内部 state 名读 `pending`——线上恒为 `undefined`，会话列表和详情里静默显示 `-`，既不抛错也不被任何测试覆盖。这类错误只能对着宿主真实源码发现；同样，`devDependencies` 落后于宿主时 `tsc` 依然全绿，只有把两边的版本摆在一起才看得出来。
 
-## 安装
+## 安装（本地源码 link）
+
+已发布到 npm 的版本见 [`dsh-control-hub`](https://www.npmjs.com/package/dsh-control-hub)，也可从 [Releases](https://github.com/iibyteCoder/dsh-plugins/releases) 下载预构建的 `.tgz`。以下为本地源码开发时的 link 安装步骤：
 
 ```bash
 # 1. 先构建：link 安装只引用目录，lib/ 不会自动生成

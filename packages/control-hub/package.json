@@ -1,6 +1,6 @@
 {
   "name": "dsh-control-hub",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Cross-session and workspace tools for DeepSeek Harness",
   "icon": "./icon.png",
   "license": "MIT",
