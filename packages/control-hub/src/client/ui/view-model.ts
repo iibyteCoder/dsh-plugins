@@ -77,12 +77,6 @@ export interface ConfigCopy {
   readonly saved: string
   /** One-liner for a `summary` view. */
   readonly summary: string
-  /** Alt text of the Naiwa mascot beside the section title. */
-  readonly mascotAlt: string
-  /** Small pill label of the Naiwa note under the stat chips. */
-  readonly mascotName: string
-  /** The Naiwa note under the stat chips. */
-  readonly mascotLine: string
   /** Rendered while the first snapshot is on its way. */
   readonly loading: string
   /** Rendered when this namespace cannot be configured. */
@@ -123,9 +117,9 @@ export interface ConfigCopy {
 
 /** The section's copy, in one place so the two child components cannot drift apart. */
 export const CONFIG_COPY: ConfigCopy = {
-  eyebrow: 'CONTROL HUB · 奶蛙值班室',
-  title: '奶蛙控制枢纽',
-  subtitle: '奶蛙在岗：控制 10 个会话工具与 9 个工作区工具是否启用、能查看和操作哪些会话与工作区，以及创建、发送、唤醒、等待会话和创建、排序、删除、归档工作区时的行为。修改后点击保存立即生效，无需重启。',
+  eyebrow: 'CONTROL HUB · 插件配置',
+  title: '控制枢纽配置',
+  subtitle: '控制 10 个会话工具与 9 个工作区工具是否启用、能查看和操作哪些会话与工作区，以及创建、发送、唤醒、等待会话和创建、排序、删除、归档工作区时的行为。修改后点击保存立即生效，无需重启。',
   railLabel: '工具',
   statTools: '个工具',
   statEnabled: '已启用',
@@ -137,10 +131,7 @@ export const CONFIG_COPY: ConfigCopy = {
   globalTag: '全局',
   disabledNotice: '该工具已停用，打开左栏开关并保存后这些设置才会生效。',
   saved: '✓ 已保存',
-  summary: '奶蛙在岗：跨会话与工作区工具的策略配置，在插件详情页里编辑。',
-  mascotAlt: '奶蛙双手叉腰站在控制枢纽旁',
-  mascotName: '奶蛙在岗',
-  mascotLine: '左边挑工具，右边改策略；改完点「保存」，奶蛙替你盯着。',
+  summary: '跨会话与工作区工具的策略配置，在插件详情页里编辑。',
   loading: '配置加载中…',
   unavailable: '配置服务不可用',
   readOnly: '当前部署的配置为只读，控件不可编辑。',

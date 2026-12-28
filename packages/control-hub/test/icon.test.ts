@@ -4,6 +4,7 @@ import { describe, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 interface PackageManifest {
+  readonly name?: unknown
   readonly icon?: unknown
   readonly description?: unknown
   readonly exports?: Readonly<Record<string, unknown>>
@@ -43,22 +44,10 @@ describe('plugin icon', () => {
     assert.match(notice, /MIT License/)
   })
 
-  test('exports localized titles and descriptions with the Naiwa theme', () => {
-    assert.equal(manifest.exports?.['./locale/*.json'], './locale/*.json')
-    assert.ok(manifest.files?.includes('locale'))
-    assert.match(String(manifest.description), /Naiwa/)
-
-    const zh = JSON.parse(
-      readFileSync(fileURLToPath(new URL('../locale/zh.json', import.meta.url)), 'utf8'),
-    ) as { readonly meta?: { readonly title?: unknown; readonly description?: unknown } }
-    const en = JSON.parse(
-      readFileSync(fileURLToPath(new URL('../locale/en.json', import.meta.url)), 'utf8'),
-    ) as { readonly meta?: { readonly title?: unknown; readonly description?: unknown } }
-
-    assert.equal(zh.meta?.title, '奶蛙控制枢纽')
-    assert.match(String(zh.meta?.description), /奶蛙/)
-    assert.equal(en.meta?.title, 'Naiwa control hub')
-    assert.match(String(en.meta?.description), /Naiwa/)
+  test('keeps the original plugin name and neutral description', () => {
+    assert.equal(manifest.name, 'dsh-control-hub')
+    assert.equal(manifest.description, 'Cross-session and workspace tools for DeepSeek Harness')
+    assert.equal(manifest.exports?.['./locale/*.json'], undefined)
   })
 
   test('ships the Naiwa banner the README shows', () => {
@@ -76,6 +65,6 @@ describe('plugin icon', () => {
       fileURLToPath(new URL('../README.md', import.meta.url)),
       'utf8',
     )
-    assert.match(readme, /!\[[^\]]*奶蛙[^\]]*\]\(docs\/naiwa-banner\.png\)/)
+    assert.match(readme, /!\[[^\]]*\]\(docs\/naiwa-banner\.png\)/)
   })
 })

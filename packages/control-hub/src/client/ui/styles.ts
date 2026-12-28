@@ -52,10 +52,12 @@ export const CONFIG_CLASS = {
   hero: 'control-hub-config__hero',
   /** The hero's text column. */
   heroMain: 'control-hub-config__hero-main',
-  /** The mascot + eyebrow/title row at the top of the hero. */
-  heroIdentity: 'control-hub-config__hero-identity',
-  /** The Naiwa mascot beside the section title. */
-  heroMascot: 'control-hub-config__hero-mascot',
+  /** The decorative poster layer in the hero's bottom-right corner. */
+  heroPoster: 'control-hub-config__hero-poster',
+  /** The warm backdrop shape behind the poster character. */
+  heroPosterDisc: 'control-hub-config__hero-poster-disc',
+  /** The large Naiwa cutout on the poster. */
+  heroPosterArt: 'control-hub-config__hero-poster-art',
   /** Small uppercase line above the title. */
   eyebrow: 'control-hub-config__eyebrow',
   /** Section title. */
@@ -64,10 +66,6 @@ export const CONFIG_CLASS = {
   subtitle: 'control-hub-config__subtitle',
   /** The stat chip row under the subtitle. */
   stats: 'control-hub-config__stats',
-  /** The Naiwa note under the stat chips. */
-  mascotLine: 'control-hub-config__mascot-line',
-  /** The small "奶蛙在岗" pill at the start of the Naiwa note. */
-  mascotName: 'control-hub-config__mascot-name',
   /** One stat chip: a bold number and its label. */
   stat: 'control-hub-config__stat',
   /** The accent-tinted stat chip (the tool count and a dirty unsaved count). */
@@ -219,10 +217,12 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
 .${CONFIG_CLASS.hero} {
   position: relative;
   overflow: hidden;
+  box-sizing: border-box;
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
   gap: 24px;
+  min-height: 244px;
   padding: 17px 22px 15px;
   border-radius: 20px;
   border: 1px solid var(--control-hub-accent-line);
@@ -245,28 +245,59 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
 }
 .${CONFIG_CLASS.heroMain} {
   position: relative;
+  flex: 1;
   min-width: 0;
+  padding-right: 204px;
+  z-index: 1;
 }
-.${CONFIG_CLASS.heroIdentity} {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-.${CONFIG_CLASS.heroMascot} {
-  flex: none;
-  width: 64px;
-  height: 64px;
-  object-fit: contain;
-  border-radius: 18px;
-  background: radial-gradient(circle at 50% 55%, color-mix(in srgb, #ffd84a 32%, transparent), transparent 72%);
-  filter: drop-shadow(0 6px 10px rgba(214, 155, 0, 0.18));
-  user-select: none;
+.${CONFIG_CLASS.heroPoster} {
+  position: absolute;
+  right: 22px;
+  bottom: -38px;
+  width: 228px;
+  height: 236px;
+  z-index: 0;
   pointer-events: none;
+  transform: rotate(-4deg);
+  transform-origin: 60% 70%;
 }
-body[data-ds-dark-theme] .${CONFIG_CLASS.heroMascot} {
-  background: radial-gradient(circle at 50% 55%, rgba(255, 210, 70, 0.14), transparent 72%);
-  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.25));
+.${CONFIG_CLASS.heroPoster}::before,
+.${CONFIG_CLASS.heroPoster}::after {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  background: #fff7cf;
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+.${CONFIG_CLASS.heroPoster}::before {
+  left: -8px;
+  top: 36px;
+  width: 19px;
+  height: 19px;
+  transform: rotate(-14deg);
+}
+.${CONFIG_CLASS.heroPoster}::after {
+  right: 8px;
+  top: 2px;
+  width: 11px;
+  height: 11px;
+  background: #ffe36e;
+}
+.${CONFIG_CLASS.heroPosterDisc} {
+  position: absolute;
+  inset: 10px 0 0 2px;
+  border-radius: 48% 52% 43% 57% / 55% 44% 56% 45%;
+  background: linear-gradient(145deg, #ffe36e, #f6c63c);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35), 0 16px 30px -16px rgba(240, 185, 40, 0.55);
+  transform: rotate(7deg);
+}
+.${CONFIG_CLASS.heroPosterArt} {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 14px 16px rgba(74, 50, 0, 0.22));
 }
 .${CONFIG_CLASS.eyebrow} {
   font-size: 11px;
@@ -322,36 +353,9 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.heroMascot} {
 .${CONFIG_CLASS.statAccent} span {
   color: var(--control-hub-accent);
 }
-.${CONFIG_CLASS.mascotLine} {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin: 10px 0 0;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--dsw-alias-label-secondary, #4b5158);
-}
-.${CONFIG_CLASS.mascotName} {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 8px;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, #e1b63a 50%, transparent);
-  background: color-mix(in srgb, #ffd84a 26%, transparent);
-  color: #7a5b00;
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-}
-body[data-ds-dark-theme] .${CONFIG_CLASS.mascotName} {
-  color: #ffe07a;
-  background: rgba(255, 210, 70, 0.12);
-  border-color: rgba(255, 210, 70, 0.3);
-}
 .${CONFIG_CLASS.heroActions} {
   position: relative;
+  z-index: 1;
   flex: none;
   display: flex;
   flex-direction: column;
@@ -949,9 +953,23 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.mascotName} {
 @media (max-width: 820px) {
   .${CONFIG_CLASS.hero} {
     flex-direction: column;
+    min-height: 0;
+  }
+  .${CONFIG_CLASS.heroMain} {
+    padding-right: 0;
   }
   .${CONFIG_CLASS.heroActions} {
     align-items: flex-start;
+  }
+  .${CONFIG_CLASS.heroPoster} {
+    position: relative;
+    right: auto;
+    bottom: auto;
+    order: 3;
+    align-self: flex-end;
+    width: 160px;
+    height: 166px;
+    margin: -18px -4px -10px 0;
   }
   .${CONFIG_CLASS.console} {
     grid-template-columns: minmax(0, 1fr);

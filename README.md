@@ -25,7 +25,6 @@ dsh-plugins/
 │       ├── tsconfig.build.json  # 构建配置：src/ → lib/
 │       ├── icon.png             # 插件图标（奶蛙；来源与许可见 THIRD-PARTY-NOTICES.md）
 │       ├── docs/                # 插件简介横幅（naiwa-banner.png）
-│       ├── locale/              # 插件管理器简介（en / zh）
 │       ├── THIRD-PARTY-NOTICES.md
 │       ├── package.json
 │       └── README.md            # 插件详细文档

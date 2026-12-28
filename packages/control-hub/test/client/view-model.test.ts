@@ -345,8 +345,8 @@ describe('section copy', () => {
   test('the copy the card specified is the copy the page renders', () => {
     assert.equal(CONFIG_COPY.loading, '配置加载中…')
     assert.equal(CONFIG_COPY.unavailable, '配置服务不可用')
-    assert.equal(CONFIG_COPY.title, '奶蛙控制枢纽')
-    assert.equal(CONFIG_COPY.eyebrow, 'CONTROL HUB · 奶蛙值班室')
+    assert.equal(CONFIG_COPY.title, '控制枢纽配置')
+    assert.equal(CONFIG_COPY.eyebrow, 'CONTROL HUB · 插件配置')
     assert.equal(CONFIG_COPY.railLabel, '工具')
     assert.equal(CONFIG_COPY.statTools, '个工具')
     assert.equal(CONFIG_COPY.statEnabled, '已启用')
@@ -363,19 +363,20 @@ describe('section copy', () => {
     assert.equal(CONFIG_COPY.resetGroup, '重置本组')
     assert.equal(CONFIG_COPY.changed, '已改')
     assert.equal(CONFIG_COPY.disabledTag, '已停用')
-    assert.equal(CONFIG_COPY.mascotName, '奶蛙在岗')
-    assert.match(CONFIG_COPY.mascotLine, /奶蛙/)
-    assert.match(CONFIG_COPY.mascotAlt, /奶蛙/)
   })
 
   test('the subtitle says what the page configures and that saving is immediate', () => {
     assert.equal(
       CONFIG_COPY.subtitle,
-      '奶蛙在岗：控制 10 个会话工具与 9 个工作区工具是否启用、能查看和操作哪些会话与工作区，以及创建、发送、唤醒、等待会话和创建、排序、删除、归档工作区时的行为。修改后点击保存立即生效，无需重启。',
+      '控制 10 个会话工具与 9 个工作区工具是否启用、能查看和操作哪些会话与工作区，以及创建、发送、唤醒、等待会话和创建、排序、删除、归档工作区时的行为。修改后点击保存立即生效，无需重启。',
     )
     assert.match(CONFIG_COPY.subtitle, /10 个会话工具/)
     assert.match(CONFIG_COPY.subtitle, /9 个工作区工具/)
     assert.match(CONFIG_COPY.subtitle, /修改后点击保存立即生效，无需重启/)
+  })
+
+  test('keeps Naiwa out of the configuration copy: it is decoration only', () => {
+    assert.equal(Object.values(CONFIG_COPY).some((value) => value.includes('奶蛙')), false)
   })
 })
 

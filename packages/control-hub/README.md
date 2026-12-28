@@ -1,10 +1,8 @@
 # dsh-control-hub
 
-![奶蛙在岗：DeepSeek Harness 的会话与工作区控制枢纽](docs/naiwa-banner.png)
+![dsh-control-hub 简介横幅](docs/naiwa-banner.png)
 
-奶蛙在岗。DeepSeek Harness（DSH）的跨会话与工作区工具插件：查看、创建、管理会话，在会话之间**投递消息、请求处理、等待空闲、搜索内容**，并管理侧栏中的**工作区**（登记、改名、排序、删除登记、会话置顶与批量归档）。
-
-插件详情页的配置区也有奶蛙坐镇：左边挑工具，右边改策略，保存后立即生效。
+DeepSeek Harness（DSH）的跨会话与工作区工具插件：查看、创建、管理会话，在会话之间**投递消息、请求处理、等待空闲、搜索内容**，并管理侧栏中的**工作区**（登记、改名、排序、删除登记、会话置顶与批量归档）。
 
 以 DSH `0.3.0-rc.5` 为目标宿主版本（开发依赖与宿主版本一一对应，见「[宿主版本对应](#宿主版本对应)」），TypeScript 源码；运行时依赖只有宿主 runtime resolution 提供的 `@deepseek-ai/dsh-tools` 与 `@deepseek-ai/schemastery`。测试使用 `tsx --test`。
 
