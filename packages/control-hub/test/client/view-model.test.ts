@@ -36,6 +36,7 @@ import {
   CONFIG_COPY,
   ConfigFrame,
   changeCount,
+  companionMood,
   configFrame,
   configStats,
   detailFieldsOf,
@@ -389,6 +390,24 @@ describe('section frame', () => {
   test('an editable form and a read-only one both render the form', () => {
     assert.equal(configFrame(SettingsAvailability.Editable), ConfigFrame.Form)
     assert.equal(configFrame(SettingsAvailability.ReadOnly), ConfigFrame.Form)
+  })
+})
+
+describe('decorative companion state', () => {
+  test('an editable form idles when clean, turns curious on edits and celebrates a save', () => {
+    const base = { saving: false, saved: false, changed: 0, editable: true }
+
+    assert.equal(companionMood(base), 'idle')
+    assert.equal(companionMood({ ...base, changed: 2 }), 'dirty')
+    assert.equal(companionMood({ ...base, saved: true }), 'saved')
+  })
+
+  test('a save in flight, a read-only form and a lingering saved flash yield to the newer state', () => {
+    const base = { saving: false, saved: false, changed: 0, editable: true }
+
+    assert.equal(companionMood({ ...base, saving: true, changed: 2 }), 'saving')
+    assert.equal(companionMood({ ...base, editable: false, changed: 1 }), 'locked')
+    assert.equal(companionMood({ ...base, saved: true, changed: 1 }), 'dirty')
   })
 })
 
@@ -776,6 +795,46 @@ describe('stylesheet', () => {
     assert.ok(CONFIG_STYLESHEET.includes('overflow-y: auto'), 'the field list scrolls inside the card')
     assert.equal(CONFIG_STYLESHEET.includes('position: sticky'), false, 'nothing sticks to the viewport')
     assert.equal(CONFIG_STYLESHEET.includes('data-active'), false, 'panels are not stacked any more')
+  })
+
+  test('the companion and hero add decorative motion that respects reduced-motion preferences', () => {
+    const companionSource = readFileSync(
+      new URL('../../src/client/ui/NaiwaCompanion.tsx', import.meta.url),
+      'utf8',
+    )
+    const groupSource = readFileSync(
+      new URL('../../src/client/ui/ConfigGroup.tsx', import.meta.url),
+      'utf8',
+    )
+
+    assert.ok(groupSource.includes('<NaiwaCompanion'), 'the panel renders the companion')
+    assert.ok(companionSource.includes('aria-hidden="true"'), 'the companion is hidden from assistive tech')
+    assert.ok(companionSource.includes('alt=""'), 'its image has an empty alt')
+    assert.equal(companionSource.includes('CONFIG_COPY'), false, 'the companion adds no interface copy')
+    for (const name of [
+      'dsh-control-hub-float',
+      'dsh-control-hub-glow',
+      'dsh-control-hub-bubble-pop',
+      'dsh-control-hub-twinkle',
+      'dsh-control-hub-burst',
+      'dsh-control-hub-wiggle',
+      'dsh-control-hub-think',
+      'dsh-control-hub-hop',
+    ]) {
+      assert.ok(CONFIG_STYLESHEET.includes(`@keyframes ${name}`), `${name} drives one of the decorative states`)
+    }
+    for (const selector of [
+      `.${CONFIG_CLASS.companion}[data-mood='dirty']`,
+      `.${CONFIG_CLASS.companion}[data-mood='saving']`,
+      `.${CONFIG_CLASS.companion}[data-mood='saved']`,
+      `.${CONFIG_CLASS.companion}[data-mood='locked']`,
+      `.${CONFIG_CLASS.heroPoster}[data-pose='curious']`,
+      `.${CONFIG_CLASS.heroPoster}[data-pose='standing']`,
+    ]) {
+      assert.ok(CONFIG_STYLESHEET.includes(selector), `${selector} styles a pose`)
+    }
+    assert.ok(CONFIG_STYLESHEET.includes('@media (prefers-reduced-motion: reduce)'), 'reduced motion is honored')
+    assert.ok(CONFIG_STYLESHEET.includes('animation: none !important'), 'reduced motion switches off the loops')
   })
 
   test('the rail pins the plugin-wide group in a footer, renders both sections and keeps a switch in each tool row', () => {

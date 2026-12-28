@@ -17,7 +17,8 @@
  * accent state; the plugin-wide group pinned in the rail's footer) and the
  * selected group's detail panel on the right (accent icon tile, title row,
  * description, reset, then the field rows in the console's only scrolling
- * region).
+ * region). A decorative companion below that region mirrors the form's idle,
+ * dirty, saving, saved and locked states through pose and lightweight motion.
  *
  * The console is what keeps the page still. Both panes share one height
  * (`clamp(560px, 66vh, 640px)`); the right pane's field list scrolls inside the
@@ -58,6 +59,8 @@ export const CONFIG_CLASS = {
   heroPosterDisc: 'control-hub-config__hero-poster-disc',
   /** The large Naiwa cutout on the poster. */
   heroPosterArt: 'control-hub-config__hero-poster-art',
+  /** The loading thought bubble beside the curious hero pose. */
+  heroPosterBubble: 'control-hub-config__hero-poster-bubble',
   /** Small uppercase line above the title. */
   eyebrow: 'control-hub-config__eyebrow',
   /** Section title. */
@@ -182,6 +185,16 @@ export const CONFIG_CLASS = {
   list: 'control-hub-config__list',
   /** One string-list row. */
   listRow: 'control-hub-config__list-row',
+  /** The decorative Naiwa companion in the group panel's footer. */
+  companion: 'control-hub-config__companion',
+  /** The warm halo behind the companion. */
+  companionSun: 'control-hub-config__companion-sun',
+  /** The little sparkles around the companion. */
+  companionStars: 'control-hub-config__companion-stars',
+  /** The punctuation bubble shown while the form has something to say. */
+  companionBubble: 'control-hub-config__companion-bubble',
+  /** The companion artwork for the current form state. */
+  companionArt: 'control-hub-config__companion-art',
 } as const
 
 /**
@@ -275,6 +288,7 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   width: 19px;
   height: 19px;
   transform: rotate(-14deg);
+  animation: dsh-control-hub-glow 2.8s ease-in-out infinite;
 }
 .${CONFIG_CLASS.heroPoster}::after {
   right: 8px;
@@ -282,6 +296,7 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   width: 11px;
   height: 11px;
   background: #ffe36e;
+  animation: dsh-control-hub-glow 2.3s ease-in-out 0.7s infinite;
 }
 .${CONFIG_CLASS.heroPosterDisc} {
   position: absolute;
@@ -290,6 +305,7 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   background: linear-gradient(145deg, #ffe36e, #f6c63c);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35), 0 16px 30px -16px rgba(240, 185, 40, 0.55);
   transform: rotate(7deg);
+  animation: dsh-control-hub-halo 6s ease-in-out infinite;
 }
 .${CONFIG_CLASS.heroPosterArt} {
   position: absolute;
@@ -298,6 +314,47 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   height: 100%;
   object-fit: contain;
   filter: drop-shadow(0 14px 16px rgba(74, 50, 0, 0.22));
+  transform-origin: 50% 95%;
+  animation: dsh-control-hub-float 5.2s ease-in-out infinite;
+}
+.${CONFIG_CLASS.heroPoster}[data-pose='curious'] .${CONFIG_CLASS.heroPosterArt} {
+  animation-duration: 3.4s;
+}
+.${CONFIG_CLASS.heroPoster}[data-pose='standing'] .${CONFIG_CLASS.heroPosterArt} {
+  animation: none;
+  filter: drop-shadow(0 14px 16px rgba(74, 50, 0, 0.18)) saturate(0.82);
+  opacity: 0.9;
+}
+.${CONFIG_CLASS.heroPoster}[data-pose='standing'] .${CONFIG_CLASS.heroPosterDisc} {
+  animation: none;
+  opacity: 0.82;
+}
+.${CONFIG_CLASS.heroPosterBubble} {
+  position: absolute;
+  left: -12px;
+  top: 26px;
+  z-index: 3;
+  width: 46px;
+  height: 30px;
+  box-sizing: border-box;
+  border: 1px solid rgba(203, 152, 26, 0.35);
+  border-radius: 16px 16px 16px 5px;
+  background: #fffdf6;
+  box-shadow: 0 9px 16px -10px rgba(90, 60, 0, 0.45);
+  transform: rotate(-5deg);
+  animation: dsh-control-hub-bubble-pop 0.3s cubic-bezier(0.2, 0.8, 0.3, 1.2) both;
+}
+.${CONFIG_CLASS.heroPosterBubble}::before {
+  content: '';
+  position: absolute;
+  left: 11px;
+  top: 12px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #9b7500;
+  box-shadow: 10px 0 0 #9b7500, 20px 0 0 #9b7500;
+  animation: dsh-control-hub-dots 1.15s ease-in-out infinite;
 }
 .${CONFIG_CLASS.eyebrow} {
   font-size: 11px;
@@ -427,6 +484,7 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   font-weight: 600;
   white-space: nowrap;
   color: var(--dsw-alias-state-success-primary, #16a34a);
+  animation: dsh-control-hub-saved-in 0.24s ease-out both;
 }
 .${CONFIG_CLASS.message} {
   margin: 0;
@@ -801,6 +859,152 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   background: color-mix(in srgb, var(--dsw-alias-label-tertiary, #6b7280) 40%, transparent);
   background-clip: content-box;
 }
+
+/*
+ * The panel's decorative companion. It sits in normal flow under the field
+ * list, so it never covers a control or the scrolling rows. Its pose follows
+ * the form state; its little star field supplies the motion accents.
+ */
+.${CONFIG_CLASS.companion} {
+  position: relative;
+  flex: none;
+  align-self: flex-end;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  width: 192px;
+  height: 102px;
+  margin: 0 20px 10px 0;
+  pointer-events: none;
+  z-index: 1;
+}
+.${CONFIG_CLASS.companionSun} {
+  position: absolute;
+  right: 6px;
+  bottom: 3px;
+  width: 154px;
+  height: 86px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 227, 110, 0.58), rgba(255, 227, 110, 0.16) 64%, transparent 79%);
+  pointer-events: none;
+}
+.${CONFIG_CLASS.companionStars} {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+.${CONFIG_CLASS.companionStars} > span {
+  position: absolute;
+  display: block;
+  width: 10px;
+  height: 10px;
+  background: #e9ac1b;
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+  opacity: 0.7;
+  animation: dsh-control-hub-twinkle 2.8s ease-in-out infinite;
+}
+.${CONFIG_CLASS.companionStars} > span:nth-child(1) {
+  left: 54px;
+  top: 8px;
+  width: 10px;
+  height: 10px;
+}
+.${CONFIG_CLASS.companionStars} > span:nth-child(2) {
+  right: 2px;
+  top: 6px;
+  width: 12px;
+  height: 12px;
+  background: #ffe36e;
+  animation-delay: 0.65s;
+}
+.${CONFIG_CLASS.companionStars} > span:nth-child(3) {
+  right: 28px;
+  top: 38px;
+  width: 7px;
+  height: 7px;
+  opacity: 0.5;
+  animation-delay: 1.25s;
+}
+.${CONFIG_CLASS.companionStars} > span:nth-child(4) {
+  left: 50px;
+  top: 60px;
+  width: 8px;
+  height: 8px;
+  opacity: 0.45;
+  animation-delay: 0.32s;
+}
+.${CONFIG_CLASS.companionBubble} {
+  position: absolute;
+  left: 4px;
+  top: 0;
+  z-index: 4;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgba(203, 152, 26, 0.4);
+  border-radius: 50% 50% 50% 8px;
+  background: #fffdf7;
+  color: #8a6500;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 8px 14px -8px rgba(90, 60, 0, 0.45);
+  animation: dsh-control-hub-bubble-pop 0.28s cubic-bezier(0.2, 0.8, 0.3, 1.2) both;
+}
+.${CONFIG_CLASS.companionArt} {
+  position: relative;
+  z-index: 2;
+  display: block;
+  width: auto;
+  height: 94px;
+  max-width: 178px;
+  object-fit: contain;
+  filter: drop-shadow(0 9px 11px rgba(74, 50, 0, 0.2));
+  transform-origin: 50% 100%;
+  animation: dsh-control-hub-float 4.4s ease-in-out infinite;
+}
+.${CONFIG_CLASS.companion}[data-mood='dirty'] .${CONFIG_CLASS.companionArt} {
+  animation: dsh-control-hub-wiggle 3.4s ease-in-out infinite;
+}
+.${CONFIG_CLASS.companion}[data-mood='saving'] .${CONFIG_CLASS.companionArt} {
+  animation: dsh-control-hub-think 1.35s ease-in-out infinite;
+}
+.${CONFIG_CLASS.companion}[data-mood='saved'] .${CONFIG_CLASS.companionArt} {
+  animation: dsh-control-hub-hop 0.72s cubic-bezier(0.22, 0.8, 0.26, 1) 2;
+}
+.${CONFIG_CLASS.companion}[data-mood='saved'] .${CONFIG_CLASS.companionStars} > span {
+  animation: dsh-control-hub-burst 0.8s ease-out both;
+}
+.${CONFIG_CLASS.companion}[data-mood='saved'] .${CONFIG_CLASS.companionStars} > span:nth-child(1) {
+  --ch-burst-x: 18px;
+  --ch-burst-y: -30px;
+}
+.${CONFIG_CLASS.companion}[data-mood='saved'] .${CONFIG_CLASS.companionStars} > span:nth-child(2) {
+  --ch-burst-x: -12px;
+  --ch-burst-y: -34px;
+}
+.${CONFIG_CLASS.companion}[data-mood='saved'] .${CONFIG_CLASS.companionStars} > span:nth-child(3) {
+  --ch-burst-x: 28px;
+  --ch-burst-y: -14px;
+}
+.${CONFIG_CLASS.companion}[data-mood='saved'] .${CONFIG_CLASS.companionStars} > span:nth-child(4) {
+  --ch-burst-x: -20px;
+  --ch-burst-y: -20px;
+}
+.${CONFIG_CLASS.companion}[data-mood='locked'] .${CONFIG_CLASS.companionArt} {
+  animation: none;
+  opacity: 0.86;
+}
+.${CONFIG_CLASS.companion}[data-mood='locked'] .${CONFIG_CLASS.companionSun} {
+  opacity: 0.55;
+}
+.${CONFIG_CLASS.companion}[data-mood='locked'] .${CONFIG_CLASS.companionStars} > span {
+  animation: none;
+  opacity: 0.35;
+}
 .${CONFIG_CLASS.field} {
   display: flex;
   align-items: flex-start;
@@ -1011,6 +1215,132 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   }
   .${CONFIG_CLASS.fieldsWrap}::after {
     display: none;
+  }
+}
+
+@keyframes dsh-control-hub-float {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-4px) rotate(1.2deg); }
+}
+@keyframes dsh-control-hub-halo {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.06); }
+}
+@keyframes dsh-control-hub-glow {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+@keyframes dsh-control-hub-bubble-pop {
+  0% { opacity: 0; transform: translateY(4px) scale(0.7) rotate(-9deg); }
+  100% { opacity: 1; transform: rotate(-5deg); }
+}
+@keyframes dsh-control-hub-dots {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+@keyframes dsh-control-hub-twinkle {
+  0%, 100% { opacity: 0.25; transform: scale(0.75) rotate(0deg); }
+  50% { opacity: 0.95; transform: scale(1.1) rotate(18deg); }
+}
+@keyframes dsh-control-hub-burst {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.3) rotate(0deg); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--ch-burst-x, 0px), var(--ch-burst-y, -24px)) scale(0.85) rotate(100deg); }
+}
+@keyframes dsh-control-hub-wiggle {
+  0%, 62%, 100% { transform: rotate(-2deg); }
+  70% { transform: rotate(4deg); }
+  78% { transform: rotate(-3deg); }
+  86% { transform: rotate(1.8deg); }
+}
+@keyframes dsh-control-hub-think {
+  0%, 100% { transform: translateY(0) rotate(-1.5deg); }
+  50% { transform: translateY(-2px) rotate(1.5deg); }
+}
+@keyframes dsh-control-hub-hop {
+  0%, 100% { transform: translateY(0) scale(1) rotate(0deg); }
+  26% { transform: translateY(-11px) scale(1.04) rotate(-4deg); }
+  50% { transform: translateY(0) scaleY(0.95) scaleX(1.02); }
+  72% { transform: translateY(-5px) scale(1.01) rotate(3deg); }
+}
+@keyframes dsh-control-hub-saved-in {
+  0% { opacity: 0; transform: translateY(-3px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 820px) {
+  .${CONFIG_CLASS.heroPosterBubble} {
+    left: -8px;
+    top: 18px;
+    width: 38px;
+    height: 25px;
+  }
+  .${CONFIG_CLASS.heroPosterBubble}::before {
+    left: 9px;
+    top: 10px;
+    width: 4px;
+    height: 4px;
+    box-shadow: 8px 0 0 #9b7500, 16px 0 0 #9b7500;
+  }
+  .${CONFIG_CLASS.companion} {
+    width: 160px;
+    height: 82px;
+    margin: 0 12px 8px 0;
+  }
+  .${CONFIG_CLASS.companionSun} {
+    right: 4px;
+    bottom: 2px;
+    width: 122px;
+    height: 68px;
+  }
+  .${CONFIG_CLASS.companionArt} {
+    height: 75px;
+    max-width: 140px;
+  }
+  .${CONFIG_CLASS.companionBubble} {
+    left: 2px;
+    width: 28px;
+    height: 28px;
+    font-size: 15px;
+  }
+  .${CONFIG_CLASS.companionStars} > span:nth-child(1) {
+    left: 42px;
+    top: 6px;
+    width: 8px;
+    height: 8px;
+  }
+  .${CONFIG_CLASS.companionStars} > span:nth-child(2) {
+    right: 0;
+    top: 4px;
+    width: 9px;
+    height: 9px;
+  }
+  .${CONFIG_CLASS.companionStars} > span:nth-child(3) {
+    right: 22px;
+    top: 32px;
+    width: 6px;
+    height: 6px;
+  }
+  .${CONFIG_CLASS.companionStars} > span:nth-child(4) {
+    left: 40px;
+    top: 48px;
+    width: 7px;
+    height: 7px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .${CONFIG_CLASS.heroPosterArt},
+  .${CONFIG_CLASS.heroPosterDisc},
+  .${CONFIG_CLASS.heroPoster}::before,
+  .${CONFIG_CLASS.heroPoster}::after,
+  .${CONFIG_CLASS.heroPosterBubble},
+  .${CONFIG_CLASS.heroPosterBubble}::before,
+  .${CONFIG_CLASS.companionArt},
+  .${CONFIG_CLASS.companionBubble},
+  .${CONFIG_CLASS.companionStars} > span,
+  .${CONFIG_CLASS.saved} {
+    animation: none !important;
   }
 }
 `

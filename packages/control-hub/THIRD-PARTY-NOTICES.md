@@ -18,13 +18,23 @@
 
 ## 简介横幅
 
-`assets/naiwa/curious.webp` 来自 [naiwa.meme 的 s050「Naiwa curious head tilt」](https://naiwa.meme/en/sticker/s050/)：去掉白底，裁切缩放为 560×537 WebP。
+`assets/naiwa/curious.webp` 来自 [naiwa.meme 的 s050「Naiwa curious head tilt」](https://naiwa.meme/en/sticker/s050/)：去掉白底，裁切缩放为 560×537 WebP。它同时用于简介横幅、配置页加载状态和未保存状态的伙伴姿势。
 
 - 作者（naiwa.meme 署名）：WencueCryforme（NaiWa-Universe）
 - 许可：MIT；[NaiWa-Universe 的 LICENSE](https://github.com/WencueCryforme/NaiWa-Universe/blob/main/LICENSE) 署名为 Copyright (c) 2026 JularDepick
 - 原始文件：<https://cdn.naiwa.meme/stickers/s050.jpg>
 
 `docs/naiwa-banner.png` 是 1200×360 的插件简介横幅，使用 `curious.webp` 与 `docs/naiwa-origin.png` 排版。
+
+## 配置页状态伙伴
+
+以下三张图都来自 naiwa.meme：去掉白底（`boba.webp` 还去掉地面阴影），裁去透明留白并缩放为 WebP，用于配置页底部伙伴的闲置、保存中和只读等状态。
+
+- `assets/naiwa/boba.webp`：[s038「Naiwa drinking bubble tea」](https://naiwa.meme/en/sticker/s038/)，342×420；原始文件 <https://cdn.naiwa.meme/stickers/s038.jpg>。
+- `assets/naiwa/thinking.webp`：[s054「Naiwa lost in thought, chin in hand」](https://naiwa.meme/en/sticker/s054/)，369×340；原始文件 <https://cdn.naiwa.meme/stickers/s054.jpg>。
+- `assets/naiwa/standing.webp`：[s063「Naiwa standing at attention」](https://naiwa.meme/en/sticker/s063/)，274×360；原始文件 <https://cdn.naiwa.meme/stickers/s063.jpg>。
+
+三张图的作者（naiwa.meme 署名）均为 WencueCryforme（NaiWa-Universe），许可均为 MIT；[NaiWa-Universe 的 LICENSE](https://github.com/WencueCryforme/NaiWa-Universe/blob/main/LICENSE) 署名为 Copyright (c) 2026 JularDepick。
 
 ## 2024 年最初的奶蛙截图
 

@@ -26,6 +26,7 @@ import { pathKey } from '../model/draft.js'
 import { FieldControlKind, type FieldDescriptor, type FieldGroup } from '../model/field-model.js'
 import { CONFIG_CLASS } from './styles.js'
 import {
+  type CompanionMood,
   CONFIG_COPY,
   changeCount,
   detailFieldsOf,
@@ -37,6 +38,7 @@ import {
 } from './view-model.js'
 import { FieldControl } from './FieldControl.tsx'
 import { GroupIcon } from './GroupIcon.tsx'
+import { NaiwaCompanion } from './NaiwaCompanion.tsx'
 
 /** Edge length of the panel header's icon tile glyph. */
 const PANEL_ICON_SIZE = 21
@@ -53,6 +55,8 @@ export interface ConfigGroupProps {
   readonly onFieldChange: (path: readonly string[], value: unknown) => void
   /** Reset this group's section to the inherited values. */
   readonly onReset: () => void
+  /** The decorative companion pose for the current form state. */
+  readonly companion: CompanionMood
 }
 
 /** What {@link GroupBoundary} carries. */
@@ -154,12 +158,12 @@ function GroupField({ field, draft, disabled, onFieldChange }: GroupFieldProps):
 }
 
 /**
- * Render one group's detail panel.
- * @param props - the group, the draft, and the two actions.
+ * Render one group's detail panel, including its decorative state companion.
+ * @param props - the group, the draft, the two actions and the companion mood.
  * @returns the panel card.
  */
 export function ConfigGroup(props: ConfigGroupProps): ReactElement {
-  const { group, draft, disabled, onFieldChange, onReset } = props
+  const { group, draft, disabled, onFieldChange, onReset, companion } = props
   const changed = changeCount(group.fields, draft)
   const badge = groupChangeLabel(changed)
   const switchedOff = groupDisabled(group, draft)
@@ -212,6 +216,7 @@ export function ConfigGroup(props: ConfigGroupProps): ReactElement {
           </div>
         </div>
       </GroupBoundary>
+      <NaiwaCompanion mood={companion} />
     </section>
   )
 }

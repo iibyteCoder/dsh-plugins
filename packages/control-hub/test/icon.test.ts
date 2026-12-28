@@ -92,7 +92,7 @@ describe('plugin icon', () => {
 
   test('ships the classic pose artwork and the original screenshot', () => {
     assert.ok(manifest.files?.includes('assets'))
-    for (const asset of ['laugh.webp', 'curious.webp']) {
+    for (const asset of ['laugh.webp', 'curious.webp', 'boba.webp', 'thinking.webp', 'standing.webp']) {
       const path = fileURLToPath(new URL(`../assets/naiwa/${asset}`, import.meta.url))
       const stat = statSync(path)
       assert.ok(stat.isFile())
@@ -103,5 +103,15 @@ describe('plugin icon', () => {
     assert.ok(origin.isFile())
     assert.ok(origin.size > 0)
     assert.equal(readFileSync(originPath).subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
+  })
+
+  test('records the source pages for every states-of-mind pose', () => {
+    const notice = readFileSync(
+      fileURLToPath(new URL('../THIRD-PARTY-NOTICES.md', import.meta.url)),
+      'utf8',
+    )
+    for (const sticker of ['s038', 's054', 's063']) {
+      assert.match(notice, new RegExp(`en\\/sticker\\/${sticker}\\/`))
+    }
   })
 })

@@ -184,6 +184,36 @@ export function configFrame(availability: SettingsAvailability): ConfigFrame {
   return ConfigFrame.Form
 }
 
+/** The decorative Naiwa companion's mood, derived from what the form is doing. */
+export type CompanionMood = 'idle' | 'dirty' | 'saving' | 'saved' | 'locked'
+
+/** The form facts that pick the companion's pose. */
+export interface CompanionState {
+  /** A save request is crossing the wire. */
+  readonly saving: boolean
+  /** A save just landed and the confirmation is still showing. */
+  readonly saved: boolean
+  /** How many staged leaves differ from what is in effect. */
+  readonly changed: number
+  /** Whether the document accepts writes. */
+  readonly editable: boolean
+}
+
+/**
+ * Pick the companion's pose. The pose is decoration only; every state it
+ * mirrors already has its own text or control on the page, so assistive tech
+ * can continue to ignore the artwork.
+ * @param state - the form's saving, saved, changed and editability facts.
+ * @returns the pose key for the current state.
+ */
+export function companionMood(state: CompanionState): CompanionMood {
+  if (state.saving) return 'saving'
+  if (!state.editable) return 'locked'
+  if (state.changed > 0) return 'dirty'
+  if (state.saved) return 'saved'
+  return 'idle'
+}
+
 /** The hero band's numbers, derived from the current groups and draft. */
 export interface ConfigStats {
   /** How many tool groups the page offers (the plugin-wide group is not a tool). */

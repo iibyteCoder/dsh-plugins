@@ -11,7 +11,7 @@
  *    ├─ hero         eyebrow · title · subtitle · stat chips · 重置全部 · 保存
  *    ├─ console      one fixed-height card, two panes
  *    │  ├─ ToolRail  the nineteen tools in two sections (switch per row) + pinned 全局设置 footer
- *    │  └─ ConfigGroup  the selected group's panel (only its field list scrolls)
+ *    │  └─ ConfigGroup  the selected group's panel + state companion (only its field list scrolls)
  *    └─ notice bar   what a failed save means, and the reload that fixes it
  * ```
  *
@@ -68,8 +68,11 @@ import {
 import { ConfigBoundary, ConfigGroup } from './ConfigGroup.js'
 import { ToolRail } from './ToolRail.tsx'
 import { CONFIG_CLASS, CONFIG_STYLESHEET } from './styles.js'
+import naiwaCurious from '../../../assets/naiwa/curious.webp'
 import naiwaLaugh from '../../../assets/naiwa/laugh.webp'
+import naiwaStanding from '../../../assets/naiwa/standing.webp'
 import {
+  companionMood,
   CONFIG_COPY,
   ConfigFrame,
   changeCount,
@@ -133,18 +136,39 @@ function useStylesheet(): void {
   }, [])
 }
 
+/** The three pose keys the hero poster can show. */
+type HeroPose = 'laugh' | 'curious' | 'standing'
+
+/** What one hero poster needs. */
+interface HeroPosterProps {
+  /** Which pose to show for the current frame. */
+  readonly pose: HeroPose
+}
+
+/** The artwork for each hero frame. */
+const HERO_ART: Readonly<Record<HeroPose, string>> = {
+  laugh: naiwaLaugh,
+  curious: naiwaCurious,
+  standing: naiwaStanding,
+}
+
 /**
  * The decorative Naiwa poster that sits behind the right side of the hero.
  * It is hidden from assistive tech: it carries no information the page needs.
+ * The pose follows the frame: curious while loading, standing when unavailable
+ * and the belly laugh once the form is up.
+ * @param props - which pose to show.
  * @returns the poster layer.
  */
-function HeroPoster(): ReactElement {
+function HeroPoster({ pose }: HeroPosterProps): ReactElement {
   return (
-    <div className={CONFIG_CLASS.heroPoster} aria-hidden="true">
+    <div className={CONFIG_CLASS.heroPoster} data-pose={pose} aria-hidden="true">
       <span className={CONFIG_CLASS.heroPosterDisc} />
+      {pose === 'curious' ? <span className={CONFIG_CLASS.heroPosterBubble} /> : null}
       <img
+        key={pose}
         className={CONFIG_CLASS.heroPosterArt}
-        src={naiwaLaugh}
+        src={HERO_ART[pose]}
         alt=""
         draggable={false}
       />
@@ -190,6 +214,12 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
   const notice = outcome === undefined ? undefined : saveNotice(outcome)
   const stats = useMemo(() => configStats(groups, draft), [groups, draft])
   const selected = groups.find((group) => group.id === selectedId) ?? groups[0]
+  const companion = companionMood({
+    saving,
+    saved,
+    changed,
+    editable: availability === SettingsAvailability.Editable,
+  })
 
   /** Hide the "✓ 已保存" confirmation a moment after it appeared. */
   useEffect(() => {
@@ -292,7 +322,7 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
       {frame === ConfigFrame.Loading
         ? (
           <header className={CONFIG_CLASS.hero}>
-            <HeroPoster />
+            <HeroPoster pose="curious" />
             <div className={CONFIG_CLASS.heroMain}>
               <div className={CONFIG_CLASS.eyebrow}>{CONFIG_COPY.eyebrow}</div>
               <h3 className={CONFIG_CLASS.title}>{CONFIG_COPY.title}</h3>
@@ -305,7 +335,7 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
       {frame === ConfigFrame.Unavailable
         ? (
           <header className={CONFIG_CLASS.hero}>
-            <HeroPoster />
+            <HeroPoster pose="standing" />
             <div className={CONFIG_CLASS.heroMain}>
               <div className={CONFIG_CLASS.eyebrow}>{CONFIG_COPY.eyebrow}</div>
               <h3 className={CONFIG_CLASS.title}>{CONFIG_COPY.title}</h3>
@@ -334,7 +364,7 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
         ? (
           <>
             <header className={CONFIG_CLASS.hero}>
-              <HeroPoster />
+              <HeroPoster pose="laugh" />
               <div className={CONFIG_CLASS.heroMain}>
                 <div className={CONFIG_CLASS.eyebrow}>{CONFIG_COPY.eyebrow}</div>
                 <h3 className={CONFIG_CLASS.title}>{CONFIG_COPY.title}</h3>
@@ -406,6 +436,7 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
                       disabled={busy}
                       onFieldChange={editField}
                       onReset={() => { resetGroup(selected) }}
+                      companion={companion}
                     />
                   </div>
                 )}
