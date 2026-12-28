@@ -20,6 +20,7 @@ const bannerPath = fileURLToPath(new URL('../docs/naiwa-banner.png', import.meta
 describe('plugin icon', () => {
   test('declares the package-root icon and ships it with its license notice', () => {
     assert.equal(manifest.icon, './icon.png')
+    assert.equal(manifest.exports?.['./icon'], './icon.png')
     assert.ok(manifest.files?.includes('icon.png'))
     assert.ok(manifest.files?.includes('THIRD-PARTY-NOTICES.md'))
   })

@@ -15,6 +15,7 @@
     "./client": {
       "default": "./lib/client.js"
     },
+    "./icon": "./icon.png",
     "./package.json": "./package.json"
   },
   "files": [
