@@ -394,7 +394,7 @@ describe('section frame', () => {
 })
 
 describe('decorative companion state', () => {
-  test('an editable form idles when clean, turns curious on edits and celebrates a save', () => {
+  test('an editable form idles when clean, reaches out on edits and celebrates a save', () => {
     const base = { saving: false, saved: false, changed: 0, editable: true }
 
     assert.equal(companionMood(base), 'idle')
@@ -809,7 +809,7 @@ describe('stylesheet', () => {
 
     assert.ok(groupSource.includes('<NaiwaCompanion'), 'the panel renders the companion')
     assert.ok(companionSource.includes('aria-hidden="true"'), 'the companion is hidden from assistive tech')
-    assert.ok(companionSource.includes('alt=""'), 'its image has an empty alt')
+    assert.ok(companionSource.includes('<NaiwaArt'))
     assert.equal(companionSource.includes('CONFIG_COPY'), false, 'the companion adds no interface copy')
     for (const name of [
       'dsh-control-hub-float',
@@ -828,8 +828,8 @@ describe('stylesheet', () => {
       `.${CONFIG_CLASS.companion}[data-mood='saving']`,
       `.${CONFIG_CLASS.companion}[data-mood='saved']`,
       `.${CONFIG_CLASS.companion}[data-mood='locked']`,
-      `.${CONFIG_CLASS.heroPoster}[data-pose='curious']`,
-      `.${CONFIG_CLASS.heroPoster}[data-pose='standing']`,
+      `.${CONFIG_CLASS.heroPoster}[data-pose='tilt']`,
+      `.${CONFIG_CLASS.heroPoster}[data-pose='glance']`,
     ]) {
       assert.ok(CONFIG_STYLESHEET.includes(selector), `${selector} styles a pose`)
     }
@@ -837,51 +837,21 @@ describe('stylesheet', () => {
     assert.ok(CONFIG_STYLESHEET.includes('animation: none !important'), 'reduced motion switches off the loops')
   })
 
-  test('the eyes, peeking character and butter palette are decorative motifs, not interface copy', () => {
-    const panelSource = readFileSync(
-      new URL('../../src/client/ui/ConfigPanel.tsx', import.meta.url),
-      'utf8',
+  test('the poster, peek and switch reuse decorative sticker details', () => {
+    const source = (file: string): string => readFileSync(
+      new URL('../../src/client/ui/' + file + '.tsx', import.meta.url), 'utf8',
     )
-    const peekSource = readFileSync(
-      new URL('../../src/client/ui/NaiwaPeek.tsx', import.meta.url),
-      'utf8',
-    )
-    const eyesSource = readFileSync(
-      new URL('../../src/client/ui/NaiwaEyes.tsx', import.meta.url),
-      'utf8',
-    )
-
-    assert.ok(panelSource.includes('<NaiwaPeek'), 'the console mounts the peeking character')
-    assert.ok(panelSource.includes('<NaiwaEyes'), 'the hero silhouette carries the signature eyes')
-    assert.ok(panelSource.includes('data-mood={companion}'), 'the peeking layer follows the form state')
-    assert.ok(peekSource.includes('<svg'), 'the gripping hands are drawn inline')
-    assert.ok(peekSource.includes('aria-hidden="true"'), 'the peeking layer is hidden from assistive tech')
-    assert.ok(eyesSource.includes('aria-hidden="true"'), 'the eye pair is hidden from assistive tech')
-    assert.equal(peekSource.includes('CONFIG_COPY'), false, 'the peeking layer adds no interface copy')
-    assert.equal(eyesSource.includes('CONFIG_COPY'), false, 'the eyes add no interface copy')
-    for (const name of [
-      'dsh-control-hub-blink',
-      'dsh-control-hub-peek-breathe',
-      'dsh-control-hub-peek-look',
-      'dsh-control-hub-peek-think',
-      'dsh-control-hub-peek-hop',
-      'dsh-control-hub-peek-hands',
-      'dsh-control-hub-peek-tap',
-    ]) {
-      assert.ok(CONFIG_STYLESHEET.includes(`@keyframes ${name}`), `${name} drives a signature motif`)
+    const panel = source('ConfigPanel')
+    assert.ok(panel.includes('pose="peek"'))
+    assert.ok(panel.includes('data-mood={companion}'))
+    assert.ok(source('NaiwaArt').includes('aria-hidden="true"'))
+    assert.ok(panel.includes("companion === 'dirty' ? 'point'"))
+    assert.ok(panel.includes("companion === 'saved' ? 'approve'"))
+    assert.ok(source('NaiwaCompanion').includes("idle: 'lean'"))
+    assert.ok(source('Switch').includes('pose="iris"'))
+    for (const part of [CONFIG_CLASS.consolePeek, CONFIG_CLASS.iris]) {
+      assert.ok(CONFIG_STYLESHEET.includes('.' + part))
     }
-    for (const selector of [
-      `.${CONFIG_CLASS.heroPosterFace}`,
-      `.${CONFIG_CLASS.consolePeekHead}`,
-      `.${CONFIG_CLASS.naiwaEyes}`,
-      `.${CONFIG_CLASS.naiwaEyeIris}`,
-    ]) {
-      assert.ok(CONFIG_STYLESHEET.includes(selector), `${selector} is styled`)
-    }
-    assert.ok(CONFIG_STYLESHEET.includes(`.${CONFIG_CLASS.consoleFrame}[data-mood='dirty']`),
-      'a staged edit steers the peeking eyes')
-    assert.ok(CONFIG_STYLESHEET.includes(`.${CONFIG_CLASS.consoleFrame}[data-mood='saved']`),
-      'a saved form gives the peeking character a happy reaction')
     for (const token of ['--control-hub-butter', '--control-hub-belly', '--control-hub-belly-ink']) {
       assert.ok(CONFIG_STYLESHEET.includes(token), `${token} carries the Naiwa-inspired palette`)
     }

@@ -136,7 +136,7 @@ await build({
   jsx: 'automatic',
   external: [...ALLOWED_REQUIRES],
   // Naiwa pose artwork is embedded as data URLs, so the Host needs no extra asset route.
-  loader: { '.png': 'dataurl', '.webp': 'dataurl' },
+  loader: { '.jpg': 'dataurl', '.webp': 'dataurl' },
   banner: { js: banner },
   footer: { js: footer },
   charset: 'utf8',

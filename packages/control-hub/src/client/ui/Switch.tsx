@@ -7,6 +7,7 @@
  * thumb travel and the disabled behaviour from drifting between the two.
  */
 import type { ReactElement } from 'react'
+import { NaiwaArt } from './NaiwaArt.tsx'
 import { CONFIG_CLASS } from './styles.js'
 
 /** What one switch needs. */
@@ -37,7 +38,9 @@ export function Switch({ checked, label, disabled, onChange }: SwitchProps): Rea
       className={CONFIG_CLASS.switch}
       onClick={() => { onChange(!checked) }}
     >
-      <span className={CONFIG_CLASS.thumb} />
+      <span className={CONFIG_CLASS.thumb}>
+        <NaiwaArt className={CONFIG_CLASS.iris} pose="iris" />
+      </span>
     </button>
   )
 }

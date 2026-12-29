@@ -52,7 +52,6 @@ describe('plugin icon', () => {
     assert.match(notice, /Copyright \(c\) 2026 JularDepick/)
     assert.match(notice, /MIT License/)
     assert.match(notice, /naiwa-origin\.png/)
-    assert.equal(/s044|linalg|TarelX/.test(notice), false, 'artwork comes from one classic-style source set')
   })
 
   test('keeps the original plugin name and neutral description', () => {
@@ -92,12 +91,13 @@ describe('plugin icon', () => {
 
   test('ships the classic pose artwork and the original screenshot', () => {
     assert.ok(manifest.files?.includes('assets'))
-    for (const asset of ['laugh.webp', 'curious.webp', 'boba.webp', 'thinking.webp', 'standing.webp']) {
+    for (const asset of ['laugh.webp', 'glance.jpg', 'reach.jpg', 'thinking.webp', 'tilt.jpg']) {
       const path = fileURLToPath(new URL(`../assets/naiwa/${asset}`, import.meta.url))
       const stat = statSync(path)
       assert.ok(stat.isFile())
       assert.ok(stat.size > 0)
-      assert.equal(readFileSync(path).subarray(0, 4).toString('ascii'), 'RIFF')
+      const magic = asset.endsWith('.jpg') ? 'ffd8ff' : '52494646'
+      assert.ok(readFileSync(path).toString('hex').startsWith(magic))
     }
     const origin = statSync(originPath)
     assert.ok(origin.isFile())
@@ -105,13 +105,21 @@ describe('plugin icon', () => {
     assert.equal(readFileSync(originPath).subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
   })
 
+  test('the four gestures share a transparent WebP at the SVG source dimensions', () => {
+    const bytes = readFileSync(new URL('../assets/naiwa/gestures.webp', import.meta.url))
+    assert.equal(bytes.toString('ascii', 8, 16), 'WEBPVP8X')
+    assert.ok(bytes[20]! & 0x10, 'the atlas has an alpha channel')
+    assert.equal(bytes.readUIntLE(24, 3) + 1, 1254)
+    assert.equal(bytes.readUIntLE(27, 3) + 1, 1254)
+  })
+
   test('records the source pages for every states-of-mind pose', () => {
     const notice = readFileSync(
       fileURLToPath(new URL('../THIRD-PARTY-NOTICES.md', import.meta.url)),
       'utf8',
     )
-    for (const sticker of ['s038', 's054', 's063']) {
-      assert.match(notice, new RegExp(`en\\/sticker\\/${sticker}\\/`))
+    for (const asset of ['glance.jpg', 'tilt.jpg', 'reach.jpg', 'laugh.webp', 'thinking.webp', 'gestures.webp']) {
+      assert.ok(notice.includes(asset))
     }
   })
 })

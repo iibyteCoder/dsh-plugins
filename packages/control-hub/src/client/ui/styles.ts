@@ -59,9 +59,7 @@ export const CONFIG_CLASS = {
   heroPosterDisc: 'control-hub-config__hero-poster-disc',
   /** The large Naiwa cutout on the poster. */
   heroPosterArt: 'control-hub-config__hero-poster-art',
-  /** The oversized eye pair peeking from the poster's backdrop silhouette. */
-  heroPosterFace: 'control-hub-config__hero-poster-face',
-  /** The loading thought bubble beside the curious hero pose. */
+  /** The loading bubble beside the thinking pose. */
   heroPosterBubble: 'control-hub-config__hero-poster-bubble',
   /** Small uppercase line above the title. */
   eyebrow: 'control-hub-config__eyebrow',
@@ -97,22 +95,12 @@ export const CONFIG_CLASS = {
   notice: 'control-hub-config__notice',
   /** The fixed-height console card holding the rail and the panel. */
   console: 'control-hub-config__console',
-  /** The console's positioning frame; hosts the peeking character behind it. */
+  /** The console's positioning frame; anchors the peeking character. */
   consoleFrame: 'control-hub-config__console-frame',
   /** The peeking Naiwa layer around the console's top edge. */
   consolePeek: 'control-hub-config__console-peek',
-  /** The yellow crown and eyes peeking from behind the card. */
-  consolePeekHead: 'control-hub-config__console-peek-head',
-  /** The layer holding the two fingers gripping the card. */
-  consolePeekHands: 'control-hub-config__console-peek-hands',
-  /** One hand on the console edge. */
-  consolePeekHand: 'control-hub-config__console-peek-hand',
-  /** A pair of CSS-drawn Naiwa eyes. */
-  naiwaEyes: 'control-hub-config__naiwa-eyes',
-  /** One eye of the pair. */
-  naiwaEye: 'control-hub-config__naiwa-eye',
-  /** The green iris inside one eye. */
-  naiwaEyeIris: 'control-hub-config__naiwa-eye-iris',
+  /** The eye revealed on an active or hovered switch. */
+  iris: 'control-hub-config__iris',
   /** The left tool rail (a flex column: label, scrolling list, pinned footer). */
   rail: 'control-hub-config__rail',
   /** The rail's small "工具" heading and its bulk actions. */
@@ -240,7 +228,6 @@ export const CONFIG_STYLESHEET = `
   --control-hub-belly-deep: #ffe7a7;
   --control-hub-belly-ink: #5d4408;
   --control-hub-sun-ink: #5d4408;
-  --control-hub-hand: #6b5a40;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -259,7 +246,6 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   --control-hub-belly: rgba(255, 223, 151, 0.12);
   --control-hub-belly-deep: rgba(255, 223, 151, 0.19);
   --control-hub-sun-ink: #ffe6a2;
-  --control-hub-hand: #a18a65;
 }
 
 .${CONFIG_CLASS.hero} {
@@ -267,11 +253,12 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   overflow: hidden;
   box-sizing: border-box;
   display: flex;
-  justify-content: space-between;
+  flex-direction: column;
   align-items: flex-start;
-  gap: 24px;
-  min-height: 244px;
-  padding: 17px 22px 15px;
+  justify-content: center;
+  gap: 14px;
+  min-height: 210px;
+  padding: 18px 242px 18px 22px;
   border-radius: 20px;
   border: 1px solid var(--control-hub-butter-line);
   background:
@@ -293,17 +280,15 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
 }
 .${CONFIG_CLASS.heroMain} {
   position: relative;
-  flex: 1;
   min-width: 0;
-  padding-right: 204px;
   z-index: 1;
 }
 .${CONFIG_CLASS.heroPoster} {
   position: absolute;
-  right: 22px;
-  bottom: -38px;
-  width: 228px;
-  height: 236px;
+  right: 16px;
+  bottom: -24px;
+  width: 210px;
+  height: 222px;
   z-index: 0;
   pointer-events: none;
   transform: rotate(-4deg);
@@ -353,29 +338,18 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   transform-origin: 50% 95%;
   animation: dsh-control-hub-float 5.2s ease-in-out infinite;
 }
-.${CONFIG_CLASS.heroPosterFace} {
-  position: absolute;
-  left: 12px;
-  top: 38px;
-  z-index: 1;
-  display: inline-flex;
-  font-size: 13px;
-  line-height: 0;
-  opacity: 0.95;
-  filter: drop-shadow(0 2px 3px rgba(92, 58, 0, 0.24));
-  transform: rotate(-5deg);
+.${CONFIG_CLASS.heroPoster}[data-pose='point'],
+.${CONFIG_CLASS.heroPoster}[data-pose='approve'] {
+  transform: none;
+  bottom: -14px;
 }
-.${CONFIG_CLASS.heroPoster}[data-pose='curious'] .${CONFIG_CLASS.heroPosterArt} {
-  animation-duration: 3.4s;
+.${CONFIG_CLASS.heroPoster}[data-pose='tilt'] {
+  transform: scaleX(-1);
+  transform-origin: center;
 }
-.${CONFIG_CLASS.heroPoster}[data-pose='standing'] .${CONFIG_CLASS.heroPosterArt} {
-  animation: none;
-  filter: drop-shadow(0 14px 16px rgba(74, 50, 0, 0.18)) saturate(0.82);
-  opacity: 0.9;
-}
-.${CONFIG_CLASS.heroPoster}[data-pose='standing'] .${CONFIG_CLASS.heroPosterDisc} {
-  animation: none;
-  opacity: 0.82;
+.${CONFIG_CLASS.heroPoster}[data-pose='glance'] {
+  right: -12px;
+  bottom: -36px;
 }
 .${CONFIG_CLASS.heroPosterBubble} {
   position: absolute;
@@ -464,10 +438,9 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
 .${CONFIG_CLASS.heroActions} {
   position: relative;
   z-index: 1;
-  flex: none;
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 10px;
 }
 .${CONFIG_CLASS.actions} {
@@ -528,9 +501,6 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   color: var(--dsw-alias-label-primary, #1f2329);
 }
 .${CONFIG_CLASS.saved} {
-  position: absolute;
-  top: 42px;
-  right: 4px;
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
@@ -583,7 +553,7 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
  */
 .${CONFIG_CLASS.consoleFrame} {
   position: relative;
-  margin-top: 10px;
+  margin-top: 38px;
 }
 .${CONFIG_CLASS.console} {
   position: relative;
@@ -598,176 +568,22 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   overflow: hidden;
 }
 
-/*
- * The mascot peeking over the console. The head and eyes sit behind the card
- * (z-index 1) while the fingers sit in front of it (z-index 3), so the card
- * itself clips the rest of the character. The layer is purely decorative.
- */
+/* The fingers extend eight pixels below the ledge. */
 .${CONFIG_CLASS.consolePeek} {
   position: absolute;
-  top: -26px;
-  right: 38px;
-  width: 112px;
-  height: 44px;
-  pointer-events: none;
-}
-.${CONFIG_CLASS.consolePeekHead} {
-  position: absolute;
-  left: 18px;
-  top: 0;
-  z-index: 1;
-  box-sizing: border-box;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  width: 76px;
-  height: 44px;
-  padding-top: 4px;
-  font-size: 17px;
-  border: 1px solid rgba(158, 108, 10, 0.42);
-  border-radius: 48% 52% 32% 36% / 74% 74% 26% 26%;
-  background: radial-gradient(ellipse at 50% 12%, #ffeb9a 0%, #ffdc6c 50%, #f2bd3b 100%);
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.42), 0 10px 16px -12px rgba(74, 45, 0, 0.5);
-  transform-origin: 50% 100%;
-  animation: dsh-control-hub-peek-breathe 5.8s ease-in-out infinite;
-}
-.${CONFIG_CLASS.consolePeekHands} {
-  position: absolute;
-  inset: 0;
+  left: 52px;
+  top: -43px;
+  width: 114px;
+  height: 51px;
   z-index: 3;
   pointer-events: none;
+  filter: drop-shadow(0 2px 2px #57350b29);
 }
-.${CONFIG_CLASS.consolePeekHand} {
-  position: absolute;
-  top: 16px;
-  display: block;
-  width: 29px;
-  height: 22px;
-  color: var(--control-hub-hand);
-  filter: drop-shadow(0 2px 2px rgba(45, 30, 0, 0.28));
-  transform-origin: 50% 0;
+.${CONFIG_CLASS.consoleFrame}[data-mood='dirty'] .${CONFIG_CLASS.consolePeek} {
+  animation: dsh-control-hub-peek-look 0.45s ease-out;
 }
-.${CONFIG_CLASS.consolePeekHand}:first-child {
-  left: 5px;
-  transform: rotate(5deg);
-}
-.${CONFIG_CLASS.consolePeekHand}:last-child {
-  right: 5px;
-  transform: rotate(-5deg);
-}
-.${CONFIG_CLASS.consolePeekHand} svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-.${CONFIG_CLASS.consoleFrame}[data-mood='dirty'] .${CONFIG_CLASS.consolePeekHead} {
-  animation: dsh-control-hub-peek-look 3.6s ease-in-out infinite;
-}
-.${CONFIG_CLASS.consoleFrame}[data-mood='dirty'] .${CONFIG_CLASS.consolePeekHead} .${CONFIG_CLASS.naiwaEyeIris} {
-  transform: translate(-64%, -42%);
-}
-.${CONFIG_CLASS.consoleFrame}[data-mood='dirty'] .${CONFIG_CLASS.consolePeekHand} svg {
-  animation: dsh-control-hub-peek-tap 3.6s ease-in-out infinite;
-}
-.${CONFIG_CLASS.consoleFrame}[data-mood='dirty'] .${CONFIG_CLASS.consolePeekHand}:last-child svg {
-  animation-delay: 0.18s;
-}
-.${CONFIG_CLASS.consoleFrame}[data-mood='saving'] .${CONFIG_CLASS.consolePeekHead} {
-  animation: dsh-control-hub-peek-think 1.5s ease-in-out infinite;
-}
-.${CONFIG_CLASS.consoleFrame}[data-mood='saving'] .${CONFIG_CLASS.consolePeekHead} .${CONFIG_CLASS.naiwaEyeIris} {
-  transform: translate(-52%, -64%);
-}
-.${CONFIG_CLASS.consoleFrame}[data-mood='saved'] .${CONFIG_CLASS.consolePeekHead} {
-  animation: dsh-control-hub-peek-hop 0.72s cubic-bezier(0.22, 0.8, 0.26, 1) 2;
-}
-.${CONFIG_CLASS.consoleFrame}[data-mood='saved'] .${CONFIG_CLASS.consolePeekHands} {
-  animation: dsh-control-hub-peek-hands 0.72s cubic-bezier(0.22, 0.8, 0.26, 1) 2;
-}
-.${CONFIG_CLASS.consoleFrame}[data-mood='saved'] .${CONFIG_CLASS.consolePeekHead} .${CONFIG_CLASS.naiwaEye} {
-  height: 0.56em;
-  margin-top: 0.15em;
-  border-top: 0.15em solid #5d4408;
-  border-radius: 50% 50% 0 0 / 90% 90% 0 0;
-  background: transparent;
-  box-shadow: none;
-  animation: none;
-}
-.${CONFIG_CLASS.consoleFrame}[data-mood='saved'] .${CONFIG_CLASS.consolePeekHead} .${CONFIG_CLASS.naiwaEyeIris} {
-  display: none;
-}
-.${CONFIG_CLASS.consoleFrame}[data-mood='locked'] .${CONFIG_CLASS.consolePeekHead} {
-  animation: none;
-}
-.${CONFIG_CLASS.consoleFrame}[data-mood='locked'] .${CONFIG_CLASS.consolePeekHead} .${CONFIG_CLASS.naiwaEye} {
-  height: 0.8em;
-  animation: none;
-}
-.${CONFIG_CLASS.consoleFrame}[data-mood='locked'] .${CONFIG_CLASS.consolePeekHead} .${CONFIG_CLASS.naiwaEyeIris} {
-  transform: translate(-50%, -30%);
-}
-
-/* Naiwa's wide-set green-ringed eyes, shared by the poster and the peeking head. */
-.${CONFIG_CLASS.naiwaEyes} {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.42em;
-  font-size: inherit;
-  line-height: 0;
-}
-.${CONFIG_CLASS.naiwaEye} {
-  position: relative;
-  display: block;
-  flex: none;
-  box-sizing: border-box;
-  width: 1em;
-  height: 1.14em;
-  border-radius: 50% 50% 47% 53% / 51% 48% 52% 49%;
-  background: radial-gradient(circle at 38% 32%, #fffef7, #fff7dd 69%, #efdfaa);
-  box-shadow: inset 0 -0.1em 0.08em rgba(146, 100, 10, 0.2), 0 0 0 0.06em rgba(150, 103, 13, 0.25);
-  overflow: hidden;
-  transform-origin: 50% 62%;
-  animation: dsh-control-hub-blink 6.6s ease-in-out infinite;
-}
-.${CONFIG_CLASS.naiwaEye} + .${CONFIG_CLASS.naiwaEye} {
-  margin-top: -0.07em;
-  animation-delay: 0.07s;
-}
-.${CONFIG_CLASS.naiwaEyeIris} {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 0.74em;
-  height: 0.74em;
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-  background: radial-gradient(circle at 36% 32%, #d6eca9 0 29%, #a8ce7d 31% 58%, #739f4b 76% 100%);
-  box-shadow: inset 0 0 0.07em rgba(53, 80, 25, 0.4);
-  transition: transform 0.22s ease;
-}
-.${CONFIG_CLASS.naiwaEyeIris}::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 0.42em;
-  height: 0.44em;
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-  background: radial-gradient(circle at 36% 30%, #2d3320 0, #0a0d06 70%);
-}
-.${CONFIG_CLASS.naiwaEyeIris}::after {
-  content: '';
-  position: absolute;
-  left: 29%;
-  top: 22%;
-  width: 0.16em;
-  height: 0.12em;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.9);
-  transform: rotate(-18deg);
+.${CONFIG_CLASS.consoleFrame}[data-mood='saved'] .${CONFIG_CLASS.consolePeek} {
+  animation: dsh-control-hub-peek-hop 0.65s ease-out;
 }
 
 .${CONFIG_CLASS.rail} {
@@ -1127,7 +943,8 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   justify-content: flex-end;
   width: 192px;
   height: 102px;
-  margin: 0 20px 10px 0;
+  --companion-gap: 10px;
+  margin: 0 20px var(--companion-gap) 0;
   pointer-events: none;
   z-index: 1;
 }
@@ -1142,17 +959,6 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.root} {
   background: radial-gradient(ellipse at 42% 36%, #fff9e9 0%, #ffefc7 56%, #ffe3a7 100%);
   box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.55), inset 0 -10px 16px rgba(198, 137, 23, 0.12), 0 12px 20px -14px rgba(92, 58, 0, 0.38);
   pointer-events: none;
-}
-.${CONFIG_CLASS.companionSun}::after {
-  content: '';
-  position: absolute;
-  left: 27%;
-  top: 42%;
-  width: 16px;
-  height: 9px;
-  border-bottom: 2px solid rgba(123, 86, 19, 0.34);
-  border-radius: 50%;
-  transform: rotate(-12deg);
 }
 body[data-ds-dark-theme] .${CONFIG_CLASS.companionSun} {
   background: radial-gradient(ellipse at 42% 36%, #f6ecd2 0%, #ebdab0 56%, #dcc383 100%);
@@ -1227,10 +1033,10 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.companionSun} {
   position: relative;
   z-index: 2;
   display: block;
-  width: auto;
+  width: 126px;
   height: 94px;
-  max-width: 178px;
-  object-fit: contain;
+  margin-right: 14px;
+  clip-path: ellipse(49% 63% at 50% 36%);
   filter: drop-shadow(0 9px 11px rgba(74, 50, 0, 0.2));
   transform-origin: 50% 100%;
   animation: dsh-control-hub-float 4.4s ease-in-out infinite;
@@ -1383,8 +1189,8 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.companionSun} {
   transition: background-color 0.16s ease, box-shadow 0.16s ease;
 }
 .${CONFIG_CLASS.switch}[aria-checked='true'] {
-  background: var(--control-hub-primary-grad);
-  box-shadow: 0 4px 10px -4px color-mix(in srgb, var(--control-hub-accent) 75%, transparent);
+  background: linear-gradient(140deg, #65954d, #39613b);
+  box-shadow: 0 3px 8px -4px #39613b88;
 }
 .${CONFIG_CLASS.switch}:disabled {
   opacity: 0.5;
@@ -1423,26 +1229,47 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.companionSun} {
   min-width: 0;
 }
 
+.${CONFIG_CLASS.iris} {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  opacity: 0;
+}
+.${CONFIG_CLASS.switch}[aria-checked='false'] .${CONFIG_CLASS.iris} {
+  transform: scaleX(-1);
+}
+.${CONFIG_CLASS.railItemActive} .${CONFIG_CLASS.iris},
+.${CONFIG_CLASS.switch}:is(:hover, :focus-visible) .${CONFIG_CLASS.iris} {
+  opacity: 1;
+}
+
+
 @media (max-width: 820px) {
   .${CONFIG_CLASS.hero} {
-    flex-direction: column;
+    padding: 16px;
     min-height: 0;
   }
+  .${CONFIG_CLASS.heroPoster},
+  .${CONFIG_CLASS.heroPoster}[data-pose='glance'] {
+    right: 0;
+    bottom: -12px;
+    width: 102px;
+    height: 112px;
+  }
   .${CONFIG_CLASS.heroMain} {
-    padding-right: 0;
+    min-height: 100px;
+    width: 100%;
+  }
+  .${CONFIG_CLASS.stats},
+  .${CONFIG_CLASS.message} {
+    padding-right: 88px;
   }
   .${CONFIG_CLASS.heroActions} {
-    align-items: flex-start;
+    max-width: calc(100% - 86px);
   }
-  .${CONFIG_CLASS.heroPoster} {
-    position: relative;
-    right: auto;
-    bottom: auto;
-    order: 3;
-    align-self: flex-end;
-    width: 160px;
-    height: 166px;
-    margin: -18px -4px -10px 0;
+  .${CONFIG_CLASS.actions} {
+    flex-wrap: wrap;
   }
   .${CONFIG_CLASS.console} {
     grid-template-columns: minmax(0, 1fr);
@@ -1536,51 +1363,15 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.companionSun} {
   0% { opacity: 0; transform: translateY(-3px); }
   100% { opacity: 1; transform: translateY(0); }
 }
-@keyframes dsh-control-hub-blink {
-  0%, 89%, 100% { transform: scaleY(1); }
-  92%, 95% { transform: scaleY(0.1); }
-}
-@keyframes dsh-control-hub-peek-breathe {
-  0%, 100% { transform: translateY(1px); }
-  50% { transform: translateY(-2px); }
-}
 @keyframes dsh-control-hub-peek-look {
-  0%, 64%, 100% { transform: translate(0, 0) rotate(0deg); }
-  72%, 88% { transform: translate(-2px, 0) rotate(-4deg); }
-  80% { transform: translate(-2px, 0) rotate(-2deg); }
-}
-@keyframes dsh-control-hub-peek-think {
-  0%, 100% { transform: translateY(1px) rotate(-1deg); }
-  50% { transform: translateY(-2px) rotate(1.4deg); }
+  50% { transform: translateX(5px); }
 }
 @keyframes dsh-control-hub-peek-hop {
   0%, 100% { transform: translateY(0); }
   35% { transform: translateY(-8px) rotate(-2deg); }
   65% { transform: translateY(0) scaleY(0.96); }
 }
-@keyframes dsh-control-hub-peek-hands {
-  0%, 100% { transform: translateY(0); }
-  35% { transform: translateY(-4px); }
-  65% { transform: translateY(0); }
-}
-@keyframes dsh-control-hub-peek-tap {
-  0%, 78%, 100% { transform: translateY(0); }
-  85% { transform: translateY(-2px); }
-  92% { transform: translateY(0); }
-}
-
 @media (max-width: 820px) {
-  .${CONFIG_CLASS.consoleFrame} {
-    margin-top: 0;
-  }
-  .${CONFIG_CLASS.consolePeek} {
-    display: none;
-  }
-  .${CONFIG_CLASS.heroPosterFace} {
-    left: 8px;
-    top: 30px;
-    font-size: 12px;
-  }
   .${CONFIG_CLASS.heroPosterBubble} {
     left: -8px;
     top: 18px;
@@ -1597,7 +1388,8 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.companionSun} {
   .${CONFIG_CLASS.companion} {
     width: 160px;
     height: 82px;
-    margin: 0 12px 8px 0;
+    --companion-gap: 8px;
+    margin-right: 12px;
   }
   .${CONFIG_CLASS.companionSun} {
     right: 5px;
@@ -1607,7 +1399,8 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.companionSun} {
   }
   .${CONFIG_CLASS.companionArt} {
     height: 75px;
-    max-width: 140px;
+    width: 100px;
+    margin-right: 10px;
   }
   .${CONFIG_CLASS.companionBubble} {
     left: 2px;
@@ -1641,6 +1434,22 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.companionSun} {
   }
 }
 
+/* Pin the straight edge of the leaning pose to the panel, even on mobile. */
+.${CONFIG_CLASS.companion}[data-mood='idle'] {
+  margin: var(--companion-gap) 0 0;
+}
+.${CONFIG_CLASS.companion}[data-mood='idle'] .${CONFIG_CLASS.companionArt} {
+  height: 100%;
+  width: auto;
+  margin-right: -4px;
+  clip-path: none;
+  animation: none;
+}
+.${CONFIG_CLASS.companion}[data-mood='idle'] .${CONFIG_CLASS.companionSun},
+.${CONFIG_CLASS.companion}[data-mood='idle'] .${CONFIG_CLASS.companionStars} {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .${CONFIG_CLASS.heroPosterArt},
   .${CONFIG_CLASS.heroPosterDisc},
@@ -1651,15 +1460,9 @@ body[data-ds-dark-theme] .${CONFIG_CLASS.companionSun} {
   .${CONFIG_CLASS.companionArt},
   .${CONFIG_CLASS.companionBubble},
   .${CONFIG_CLASS.companionStars} > span,
-  .${CONFIG_CLASS.naiwaEye},
-  .${CONFIG_CLASS.consolePeekHead},
-  .${CONFIG_CLASS.consolePeekHands},
-  .${CONFIG_CLASS.consolePeekHand} svg,
+  .${CONFIG_CLASS.consolePeek},
   .${CONFIG_CLASS.saved} {
     animation: none !important;
-  }
-  .${CONFIG_CLASS.naiwaEyeIris} {
-    transition: none !important;
   }
 }
 `

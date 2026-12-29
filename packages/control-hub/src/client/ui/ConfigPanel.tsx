@@ -68,11 +68,7 @@ import {
 import { ConfigBoundary, ConfigGroup } from './ConfigGroup.js'
 import { ToolRail } from './ToolRail.tsx'
 import { CONFIG_CLASS, CONFIG_STYLESHEET } from './styles.js'
-import { NaiwaEyes } from './NaiwaEyes.tsx'
-import { NaiwaPeek } from './NaiwaPeek.tsx'
-import naiwaCurious from '../../../assets/naiwa/curious.webp'
-import naiwaLaugh from '../../../assets/naiwa/laugh.webp'
-import naiwaStanding from '../../../assets/naiwa/standing.webp'
+import { NaiwaArt } from './NaiwaArt.tsx'
 import {
   companionMood,
   CONFIG_COPY,
@@ -138,45 +134,13 @@ function useStylesheet(): void {
   }, [])
 }
 
-/** The three pose keys the hero poster can show. */
-type HeroPose = 'laugh' | 'curious' | 'standing'
-
-/** What one hero poster needs. */
-interface HeroPosterProps {
-  /** Which pose to show for the current frame. */
-  readonly pose: HeroPose
-}
-
-/** The artwork for each hero frame. */
-const HERO_ART: Readonly<Record<HeroPose, string>> = {
-  laugh: naiwaLaugh,
-  curious: naiwaCurious,
-  standing: naiwaStanding,
-}
-
-/**
- * The decorative Naiwa poster that sits behind the right side of the hero.
- * It is hidden from assistive tech: it carries no information the page needs.
- * The pose follows the frame: curious while loading, standing when unavailable
- * and the belly laugh once the form is up.
- * @param props - which pose to show.
- * @returns the poster layer.
- */
-function HeroPoster({ pose }: HeroPosterProps): ReactElement {
+/** The decorative poster follows the current frame. */
+function HeroPoster({ pose }: { pose: 'tilt' | 'thinking' | 'glance' | 'point' | 'approve' }): ReactElement {
   return (
     <div className={CONFIG_CLASS.heroPoster} data-pose={pose} aria-hidden="true">
       <span className={CONFIG_CLASS.heroPosterDisc} />
-      {pose === 'laugh'
-        ? <span className={CONFIG_CLASS.heroPosterFace}><NaiwaEyes /></span>
-        : null}
-      {pose === 'curious' ? <span className={CONFIG_CLASS.heroPosterBubble} /> : null}
-      <img
-        key={pose}
-        className={CONFIG_CLASS.heroPosterArt}
-        src={HERO_ART[pose]}
-        alt=""
-        draggable={false}
-      />
+      {pose === 'thinking' ? <span className={CONFIG_CLASS.heroPosterBubble} /> : null}
+      <NaiwaArt className={CONFIG_CLASS.heroPosterArt} pose={pose} />
     </div>
   )
 }
@@ -327,7 +291,7 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
       {frame === ConfigFrame.Loading
         ? (
           <header className={CONFIG_CLASS.hero}>
-            <HeroPoster pose="curious" />
+            <HeroPoster pose="thinking" />
             <div className={CONFIG_CLASS.heroMain}>
               <div className={CONFIG_CLASS.eyebrow}>{CONFIG_COPY.eyebrow}</div>
               <h3 className={CONFIG_CLASS.title}>{CONFIG_COPY.title}</h3>
@@ -340,7 +304,7 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
       {frame === ConfigFrame.Unavailable
         ? (
           <header className={CONFIG_CLASS.hero}>
-            <HeroPoster pose="standing" />
+            <HeroPoster pose="glance" />
             <div className={CONFIG_CLASS.heroMain}>
               <div className={CONFIG_CLASS.eyebrow}>{CONFIG_COPY.eyebrow}</div>
               <h3 className={CONFIG_CLASS.title}>{CONFIG_COPY.title}</h3>
@@ -369,7 +333,7 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
         ? (
           <>
             <header className={CONFIG_CLASS.hero}>
-              <HeroPoster pose="laugh" />
+              <HeroPoster pose={companion === 'saved' ? 'approve' : companion === 'dirty' ? 'point' : 'tilt'} />
               <div className={CONFIG_CLASS.heroMain}>
                 <div className={CONFIG_CLASS.eyebrow}>{CONFIG_COPY.eyebrow}</div>
                 <h3 className={CONFIG_CLASS.title}>{CONFIG_COPY.title}</h3>
@@ -425,7 +389,7 @@ function ConfigSection({ gateway }: ConfigSectionProps): ReactElement {
                 ? <p className={CONFIG_CLASS.message} role="status">{CONFIG_COPY.empty}</p>
                 : (
                   <div className={CONFIG_CLASS.consoleFrame} data-mood={companion}>
-                    <NaiwaPeek />
+                    <NaiwaArt className={CONFIG_CLASS.consolePeek} pose="peek" />
                     <div className={CONFIG_CLASS.console}>
                       <ToolRail
                         groups={groups}
